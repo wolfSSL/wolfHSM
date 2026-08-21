@@ -148,6 +148,11 @@
  * compiled and exercised by the test suite. */
 #define WOLFSSL_HASH_FLAGS
 
+/* Exposes the SM entries in the crypto callback info union. Without it
+ * wolfSSL compiles no sm2sign/sm4cbc/... members and this build cannot
+ * reference them. */
+#define WOLFSSL_SM_CRYPTOCB
+
 /* SM2 (ShangMi elliptic curve) Options. Needs ECC and SHA-256, both already
  * enabled above; SM2 signing hashes with SM3. */
 #define WOLFSSL_SM2
