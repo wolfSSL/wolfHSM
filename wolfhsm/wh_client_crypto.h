@@ -3493,7 +3493,8 @@ int wh_Client_MlDsaExportKeyDma(whClientContext* ctx, whKeyId keyId,
  *                    (pubKeySet == 1, prvKeySet == 0).
  * @param[in] label_len Size of the optional label buffer in bytes.
  * @param[out] label Optional buffer to receive the key's label. May be NULL.
- * @return int Returns 0 on success, or a negative error code on failure.
+ * @return int Returns 0 on success, or a negative error code on failure,
+ *             including those of wh_Client_KeyExportPublicDmaResponse().
  */
 int wh_Client_MlDsaExportPublicKeyDma(whClientContext* ctx, whKeyId keyId,
                                       wc_MlDsaKey* key, uint16_t label_len,
@@ -3872,7 +3873,8 @@ int wh_Client_SlhDsaExportKeyDma(whClientContext* ctx, whKeyId keyId,
  * @param[out] key Pointer to receive the exported public key
  * @param[in] label_len Length of optional label buffer
  * @param[in] label Optional buffer to receive key label
- * @return int Returns 0 on success or a negative error code on failure.
+ * @return int Returns 0 on success, or a negative error code on failure,
+ *             including those of wh_Client_KeyExportPublicDmaResponse().
  */
 int wh_Client_SlhDsaExportPublicKeyDma(whClientContext* ctx, whKeyId keyId,
                                        SlhDsaKey* key, uint16_t label_len,
@@ -4223,8 +4225,8 @@ int wh_Client_MlKemExportKeyDma(whClientContext* ctx, whKeyId keyId,
  *                    only the public half is populated.
  * @param[in] label_len Size of the optional label buffer in bytes.
  * @param[out] label Optional buffer to receive the key's label. May be NULL.
- * @return int Returns 0 on success or a negative wolfHSM/wolfCrypt error
- *             code on failure.
+ * @return int Returns 0 on success, or a negative error code on failure,
+ *             including those of wh_Client_KeyExportPublicDmaResponse().
  */
 int wh_Client_MlKemExportPublicKeyDma(whClientContext* ctx, whKeyId keyId,
                                       MlKemKey* key, uint16_t label_len,
