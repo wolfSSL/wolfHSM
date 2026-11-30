@@ -227,7 +227,7 @@ int wh_Nvm_AddObjectWithReclaim(whNvmContext* context, whNvmMetadata *meta,
 
     /* Note that meta and data pointers are validated by AddObject later.
      * Reject the invalid id here so it can't trigger a reclaim first. */
-    if ((context == NULL) ||
+    if ((context == NULL) || (context->cb == NULL) ||
         ((meta != NULL) && (meta->id == WH_NVM_ID_INVALID))) {
         return WH_ERROR_BADARGS;
     }
@@ -259,13 +259,10 @@ int wh_Nvm_AddObjectWithReclaim(whNvmContext* context, whNvmMetadata *meta,
 int wh_Nvm_AddObject(whNvmContext* context, whNvmMetadata *meta,
         whNvmSize data_len, const uint8_t* data)
 {
-    if (    (context == NULL) ||
-            (context->cb == NULL) ) {
-        return WH_ERROR_BADARGS;
-    }
-
     /* WH_NVM_ID_INVALID never names a stored object */
-    if ((meta != NULL) && (meta->id == WH_NVM_ID_INVALID)) {
+    if (    (context == NULL) ||
+            (context->cb == NULL) ||
+            ((meta != NULL) && (meta->id == WH_NVM_ID_INVALID)) ) {
         return WH_ERROR_BADARGS;
     }
 
