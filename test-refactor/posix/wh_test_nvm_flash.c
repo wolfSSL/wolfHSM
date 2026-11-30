@@ -569,6 +569,9 @@ static int _listCount(const whNvmCb* cb, void* context, int* outCount)
 }
 
 
+/* Flash image copy used to check an operation wrote nothing */
+static uint8_t _flashSnapshot[NVM_FLASH_SIZE];
+
 /*
  * Backend-agnostic checks that id 0 (WH_NVM_ID_INVALID) never names a
  * stored object. It is the List "start"/"none" value, so a stored
@@ -578,6 +581,10 @@ static int _listCount(const whNvmCb* cb, void* context, int* outCount)
  *   - objects added or updated afterwards stay reachable
  *   - a destroy list naming id 0 treats it as absent: the present ids
  *     are destroyed and the result is committed
+ *   - a destroy list naming only absent ids, id 0 included, is a no-op
+ *     that writes nothing to flash
+ *   - a destroy list naming id 0 and an object with no data still
+ *     removes that object and commits
  * all of which must still hold after a reboot.
  */
 static int _invalidIdHandling(const whNvmCb* cb, void* context, const void* cfg)
@@ -586,11 +593,14 @@ static int _invalidIdHandling(const whNvmCb* cb, void* context, const void* cfg)
     uint8_t update[]  = "UpdatedData";
     whNvmId destroy[] = {10, WH_NVM_ID_INVALID};
     whNvmId invalid[] = {WH_NVM_ID_INVALID};
+    whNvmId absent[]  = {99};
+    whNvmId empty[]   = {40, WH_NVM_ID_INVALID};
 
     whNvmMetadata metaInvalid = {.id = WH_NVM_ID_INVALID, .label = "L0"};
     whNvmMetadata meta1       = {.id = 10, .label = "L1"};
     whNvmMetadata meta2       = {.id = 20, .label = "L2"};
     whNvmMetadata meta3       = {.id = 30, .label = "L3"};
+    whNvmMetadata metaEmpty   = {.id = 40, .label = "L4"};
 
     whNvmMetadata readMeta = {0};
     uint8_t       readBuf[32];
@@ -626,9 +636,25 @@ static int _invalidIdHandling(const whNvmCb* cb, void* context, const void* cfg)
                           cb->GetMetadata(context, meta1.id, &readMeta));
     WH_TEST_RETURN_ON_FAIL(cb->GetMetadata(context, meta2.id, &readMeta));
 
-    /* Destroying only id 0 changes nothing */
+    /* Destroying only absent ids, id 0 included, changes nothing and
+     * writes nothing to flash */
+    memcpy(_flashSnapshot, _ctx.memory, sizeof(_flashSnapshot));
     WH_TEST_RETURN_ON_FAIL(cb->DestroyObjects(context, 1, invalid));
+    WH_TEST_RETURN_ON_FAIL(cb->DestroyObjects(context, 1, absent));
+    WH_TEST_ASSERT_RETURN(
+        0 == memcmp(_flashSnapshot, _ctx.memory, sizeof(_flashSnapshot)));
     WH_TEST_RETURN_ON_FAIL(cb->GetMetadata(context, meta2.id, &readMeta));
+
+    /* Next to id 0, an object with no data is still removed and committed */
+    WH_TEST_RETURN_ON_FAIL(cb->AddObject(context, &metaEmpty, 0, NULL));
+    WH_TEST_RETURN_ON_FAIL(cb->GetMetadata(context, metaEmpty.id, &readMeta));
+    WH_TEST_ASSERT_RETURN(readMeta.len == 0);
+    memcpy(_flashSnapshot, _ctx.memory, sizeof(_flashSnapshot));
+    WH_TEST_RETURN_ON_FAIL(cb->DestroyObjects(context, 2, empty));
+    WH_TEST_ASSERT_RETURN(
+        0 != memcmp(_flashSnapshot, _ctx.memory, sizeof(_flashSnapshot)));
+    WH_TEST_ASSERT_RETURN(WH_ERROR_NOTFOUND ==
+                          cb->GetMetadata(context, metaEmpty.id, &readMeta));
 
     /* What the live context reports is what was committed */
     WH_TEST_RETURN_ON_FAIL(_rebootNvm(cb, context, cfg));
@@ -637,6 +663,8 @@ static int _invalidIdHandling(const whNvmCb* cb, void* context, const void* cfg)
         cb->GetMetadata(context, WH_NVM_ID_INVALID, &readMeta));
     WH_TEST_ASSERT_RETURN(WH_ERROR_NOTFOUND ==
                           cb->GetMetadata(context, meta1.id, &readMeta));
+    WH_TEST_ASSERT_RETURN(WH_ERROR_NOTFOUND ==
+                          cb->GetMetadata(context, metaEmpty.id, &readMeta));
     WH_TEST_RETURN_ON_FAIL(cb->GetMetadata(context, meta2.id, &readMeta));
     WH_TEST_RETURN_ON_FAIL(_listCount(cb, context, &count));
     WH_TEST_ASSERT_RETURN(count == 1);

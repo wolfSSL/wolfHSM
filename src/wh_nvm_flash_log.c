@@ -663,6 +663,7 @@ int wh_NvmFlashLog_DestroyObjects(void* c, whNvmId list_count,
                                   const whNvmId* id_list)
 {
     whNvmFlashLogContext* ctx = (whNvmFlashLogContext*)c;
+    uint32_t              size_before;
     int                   i;
     int                   ret;
 
@@ -673,11 +674,16 @@ int wh_NvmFlashLog_DestroyObjects(void* c, whNvmId list_count,
     if (list_count == 0)
         return WH_ERROR_OK;
 
+    size_before = ctx->directory.header.size;
     for (i = 0; i < list_count; i++) {
         ret = nfl_ObjectDestroy(ctx, id_list[i]);
         if (ret != WH_ERROR_OK)
             return ret;
     }
+
+    /* an unchanged size means nothing was removed */
+    if (ctx->directory.header.size == size_before)
+        return WH_ERROR_OK;
 
     return nfl_PartitionNewEpochOrFallback(ctx);
 }
