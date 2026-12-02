@@ -159,7 +159,11 @@ static int wh_ClientTask(void* cf, const char* type, int test)
 void Usage(const char* exeName)
 {
     WOLFHSM_CFG_PRINTF("Usage: %s --type <type> --test\n", exeName);
-    WOLFHSM_CFG_PRINTF("Example: %s --type tcp\n", exeName);
+    WOLFHSM_CFG_PRINTF("Example: %s --type %s\n", exeName,
+                       WH_POSIX_DEFAULT_TYPE);
+#ifdef WOLFHSM_CFG_DMA
+    WOLFHSM_CFG_PRINTF("type: dma (the only type in DMA builds)");
+#else
     WOLFHSM_CFG_PRINTF("type: tcp (default), shm");
 #ifdef WOLFHSM_CFG_TLS
     WOLFHSM_CFG_PRINTF(", tls");
@@ -167,15 +171,13 @@ void Usage(const char* exeName)
     WOLFHSM_CFG_PRINTF(", psk");
 #endif
 #endif /* WOLFHSM_CFG_TLS */
-#ifdef WOLFSSL_STATIC_MEMORY
-    WOLFHSM_CFG_PRINTF(", dma");
-#endif
+#endif /* WOLFHSM_CFG_DMA */
     WOLFHSM_CFG_PRINTF("\n");
 }
 
 int main(int argc, char** argv)
 {
-    const char*    type = "tcp";
+    const char*    type = WH_POSIX_DEFAULT_TYPE;
     int            test = 0; /* flag if running wolfcrypt test */
     whClientConfig c_conf[1];
     int            i;
@@ -205,6 +207,16 @@ int main(int argc, char** argv)
             return -1;
         }
     }
+
+#ifdef WOLFHSM_CFG_DMA
+    /* DMA requests carry client addresses. Only the dma type puts them in
+     * memory the server shares with the client, so refuse every other type. */
+    if (strcmp(type, "dma") != 0) {
+        WOLFHSM_CFG_PRINTF("DMA builds only support --type dma\n");
+        Usage(argv[0]);
+        return -1;
+    }
+#endif /* WOLFHSM_CFG_DMA */
 
     if (strcmp(type, "tcp") == 0) {
         WOLFHSM_CFG_PRINTF("Using TCP transport\n");

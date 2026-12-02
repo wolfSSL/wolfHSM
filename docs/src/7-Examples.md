@@ -14,7 +14,7 @@ This chapter describes the example applications and demo code that ship with wol
 
 ## POSIX Example Server and Client
 
-The POSIX example consists of two simple host applications — a server (`examples/posix/wh_posix_server/`) and a client (`examples/posix/wh_posix_client/`) — that talk to each other over a transport of the user's choosing. They are intentionally minimal: each is a single `main()` that configures the appropriate context, calls the wolfHSM init routines, and then either services requests (server) or issues them (client). They are the smallest complete demonstration of a wolfHSM deployment on a system with a real OS, and they double as the reference for what a port-specific server and client application need to do at startup.
+The POSIX example consists of two simple host applications — a server (`examples/posix/wh_posix_server/`) and a client (`examples/posix/wh_posix_client/`) — that talk to each other over a transport of the user's choosing. They are intentionally minimal: each is a single `main()` that configures the appropriate context, calls the wolfHSM init routines, and then either services requests (server) or issues them (client). They are the smallest complete demonstration of a wolfHSM deployment on a system with a real OS, and they double as the reference for what a port-specific server and client application need to do at startup. They are meant for development, debugging, and CI, not for production use.
 
 The server runs as a foreground process that waits for a client to connect on the selected transport, dispatches incoming requests through `wh_Server_HandleRequestMessage()`, and exits when the client disconnects. The client connects to a running server, sends a fixed sequence of `Echo` messages to verify the transport is alive, and — if invoked with `--test` — runs the full demo client library against the server before disconnecting. Both applications share a small set of helper configuration sources (`wh_posix_*_cfg.c`) that build the per-transport `whClientConfig` / `whServerConfig` structures; the configuration helpers are deliberately separated from the `main()` driver so the same transport plumbing can be lifted into an integrator's own application.
 
@@ -46,11 +46,13 @@ The full set of supported build options for the example applications is document
 
 Both applications accept a `--type <transport>` argument that selects which configuration helper builds the comm context. The supported types depend on how the example was compiled:
 
-- `tcp` — POSIX TCP socket on `127.0.0.1:23456` (the default).
+- `tcp` — POSIX TCP socket on `127.0.0.1:23456` (the default, except in DMA builds).
 - `shm` — POSIX inter-process shared memory.
-- `dma` — Shared memory plus a wolfSSL static-memory DMA buffer, where requests pass DMA offsets instead of inline payloads. Requires `WOLFSSL_STATIC_MEMORY`.
+- `dma` — Shared memory plus a wolfSSL static-memory DMA buffer, where requests pass DMA offsets instead of inline payloads. Requires `DMA=1`.
 - `tls` — wolfSSL TLS over TCP. Requires `WOLFHSM_CFG_TLS`.
 - `psk` — TLS with a pre-shared key. Requires `WOLFHSM_CFG_TLS` and `!NO_PSK`.
+
+A build with `DMA=1` supports only the `dma` type, and uses it by default. A DMA request carries a client address that the server uses as a pointer. With the `dma` type, the server's DMA callback treats that address as an offset into the shared DMA area and rejects anything outside it. Any other type has no DMA callback, so the server would use the address as a pointer into its own memory, and any client could read or write anywhere in the server. See [Address Allowlisting](5-Features.md#address-allowlisting).
 
 The server and client must be started with the same `--type`. Each transport is defined by a corresponding `wh_PosixServer_Example<Type>Config()` / `wh_PosixClient_Example<Type>Config()` helper that an integrator can copy verbatim into their own application.
 

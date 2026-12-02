@@ -153,6 +153,10 @@ Every offloaded operation is a round trip: the client sends a request message, t
 
 Offloading can still improve overall performance. When the server runs on its own core, the application can do other work while the HSM is busy, using the non-blocking client API or a separate thread (see [Does wolfHSM support concurrency or multithreading?](#does-wolfhsm-support-concurrency-or-multithreading)). The best way to find out is to measure on your target hardware with the [benchmark suite](6-Utilities.md#benchmark-suite).
 
+## Can I use DMA with the TCP or TLS transport?
+
+No. DMA lets the server read and write the client's buffers in place, so it only works when the client and server share memory, such as two cores on one chip. A DMA request carries a memory address. Over TCP or TLS that address points into the client's memory, which the server cannot reach, so the server would use it as an address in its own memory instead. Use DMA only with a shared-memory transport, and register a DMA address allowlist on the server so it accepts only addresses in the shared memory (see [Address Allowlisting](5-Features.md#address-allowlisting)). The POSIX example applications refuse every transport except `dma` when built with DMA.
+
 ## Does wolfHSM support concurrency or multithreading?
 
 The core wolfHSM library does not internally use any threading or parallelism.

@@ -55,7 +55,7 @@ enum {
 #define WH_SERVER_TCP_IPSTRING "127.0.0.1"
 #define WH_SERVER_TCP_PORT 23456
 #define WH_SERVER_ID 57
-const char* type = "tcp"; /* default to tcp type */
+const char* type = WH_POSIX_DEFAULT_TYPE;
 
 static int loadAndStoreKeys(whServerContext* server, whKeyId* outKeyId,
                             const char* keyFilePath, int keyId, int clientId,
@@ -276,8 +276,11 @@ static void Usage(const char* exeName)
         "--nvminit <nvm_init_file_path> --type <type> --flags <flags>\n",
         exeName);
     WOLFHSM_CFG_PRINTF("Example: %s --key key.bin --id 123 --client 456 "
-                       "--nvminit nvm_init.txt --type tcp --flags 0\n",
-                       exeName);
+                       "--nvminit nvm_init.txt --type %s --flags 0\n",
+                       exeName, WH_POSIX_DEFAULT_TYPE);
+#ifdef WOLFHSM_CFG_DMA
+    WOLFHSM_CFG_PRINTF("type: dma (the only type in DMA builds)");
+#else
     WOLFHSM_CFG_PRINTF("type: tcp (default), shm");
 #if !defined(WOLFHSM_CFG_NO_CRYPTO) && defined(WOLFHSM_CFG_TLS)
     WOLFHSM_CFG_PRINTF(", tls");
@@ -285,9 +288,7 @@ static void Usage(const char* exeName)
     WOLFHSM_CFG_PRINTF(", psk");
 #endif
 #endif /* !defined(WOLFHSM_CFG_NO_CRYPTO) && defined(WOLFHSM_CFG_TLS) */
-#ifdef WOLFHSM_CFG_DMA
-    WOLFHSM_CFG_PRINTF(", dma");
-#endif
+#endif /* WOLFHSM_CFG_DMA */
     WOLFHSM_CFG_PRINTF("\n");
 }
 
@@ -347,6 +348,16 @@ int main(int argc, char** argv)
             return -1;
         }
     }
+
+#ifdef WOLFHSM_CFG_DMA
+    /* DMA requests carry client addresses. Only the dma type limits them to
+     * memory shared with the client, so refuse every other type. */
+    if (strcmp(type, "dma") != 0) {
+        WOLFHSM_CFG_PRINTF("DMA builds only support --type dma\n");
+        Usage(argv[0]);
+        return -1;
+    }
+#endif /* WOLFHSM_CFG_DMA */
 
     /* Server configuration/context */
     memset(s_conf, 0, sizeof(whServerConfig));
