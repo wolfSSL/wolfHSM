@@ -3904,6 +3904,10 @@ int wh_Client_CertVerifyAcertDmaResponse(whClientContext* c, int32_t* out_rc);
  * addresses. The allowlist will be checked during DMA operations to ensure
  * addresses are within allowed ranges.
  *
+ * Zero-sized entries are skipped, so a list whose entries are all
+ * zero-sized rejects every address. Passing NULL removes the check and
+ * allows every address.
+ *
  * @param[in] client Pointer to the client context.
  * @param[in] allowlist Pointer to the DMA address allowlist structure.
  * @return int Returns WH_ERROR_OK on success, or WH_ERROR_BADARGS if the

@@ -122,13 +122,14 @@ typedef int (*whServerDmaMemCopyCb)(struct whServerContext_t* server,
                                       whServerDmaFlags flags);
 #endif /* WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY */
 
-/* Server DMA configuration struct for initializing a server */
+/* Server DMA configuration struct for initializing a server. Production
+ * servers must set dmaAddrAllowList, see wh_Server_DmaRegisterAllowList() */
 typedef struct {
     whServerDmaClientMemCb          cb;               /* DMA callback */
 #ifdef WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY
     whServerDmaMemCopyCb            memCopyCb;       /* DMA memory copy callback */
 #endif /* WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY */
-    const whServerDmaAddrAllowList* dmaAddrAllowList; /* allowed addresses */
+    const whServerDmaAddrAllowList* dmaAddrAllowList; /* NULL allows any */
 } whServerDmaConfig;
 
 typedef struct {
@@ -371,6 +372,7 @@ int wh_Server_HandleCustomCbRequest(whServerContext* server, uint16_t magic,
  * This function allows the server to register a custom callback handler
  * for processing client memory operations. The callback will be invoked during
  * DMA operations to transform client addresses, manipulate caches, etc.
+ * Without a callback, client addresses are used as server pointers unchanged.
  *
  * @param[in] server Pointer to the server context.
  * @param[in] cb The custom DMA callback handler to register.
@@ -407,6 +409,14 @@ int wh_Server_DmaRegisterMemCopyCb(whServerContext*     server,
  * addresses for DMA read and write operations. The server will check
  * these addresses during DMA operations to ensure they are within the
  * allowed range for the client
+ *
+ * Production servers must register an allowlist. Without one, the server
+ * uses any address the DMA callback does not reject, so a client can read
+ * and write all server memory.
+ *
+ * Zero-sized entries are skipped, so a list whose entries are all
+ * zero-sized rejects every address. Passing NULL removes the check and
+ * allows every address.
  *
  * @param[in] server Pointer to the server context.
  * @param[in] allowlist Pointer to the list of allowable client addresses.

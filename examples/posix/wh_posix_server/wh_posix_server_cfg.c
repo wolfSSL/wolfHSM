@@ -66,6 +66,7 @@ int wh_PosixServer_ExampleShmDmaConfig(void* conf)
     shmConfig.resp_size = WH_POSIX_RESP_SIZE;
     shmConfig.dma_size  = WH_POSIX_DMA_SIZE;
 
+    /* The callback rejects addresses outside the shared DMA area */
     dmaConfig.cb               = posixTransportShm_ServerStaticMemDmaCallback;
     dmaConfig.dmaAddrAllowList = NULL;
 

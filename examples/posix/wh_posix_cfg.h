@@ -19,6 +19,13 @@
 /* Shared Memory Configuration */
 #define WH_POSIX_SHARED_MEMORY_NAME "wh_example_shm"
 
+/* Default transport type. DMA builds only support the dma type. */
+#ifdef WOLFHSM_CFG_DMA
+#define WH_POSIX_DEFAULT_TYPE "dma"
+#else
+#define WH_POSIX_DEFAULT_TYPE "tcp"
+#endif
+
 /* ===========================================
  * DMA AND BUFFER SIZES
  * =========================================== */
