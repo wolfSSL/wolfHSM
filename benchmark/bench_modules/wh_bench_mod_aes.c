@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with wolfHSM.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include <string.h>
 #include "wh_bench_mod.h"
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_client.h"
@@ -1111,6 +1112,20 @@ static int _benchAesGcmDma(whClientContext* client, whBenchOpContext* ctx,
         goto exit;
     }
 
+    if (encrypt != ENCRYPT) {
+        /* Decrypt a real ciphertext with its tag. A server may check the tag
+         * first and skip the decryption when it does not match. */
+        ret = wh_Client_AesGcmDma(client, aes, ENCRYPT, in, inLen, iv,
+                                  WOLFHSM_CFG_BENCH_AES_GCM_IV_SIZE, authData,
+                                  sizeof(authData), NULL, authTag,
+                                  sizeof(authTag), out);
+        if (ret != 0) {
+            WH_BENCH_PRINTF("Failed to wh_Client_AesGcmDma %d\n", ret);
+            goto exit;
+        }
+        memcpy((uint8_t*)in, out, inLen);
+    }
+
     for (i = 0; i < WOLFHSM_CFG_BENCH_CRYPT_ITERS; i++) {
         int benchStartRet;
         int benchStopRet;
@@ -1134,11 +1149,6 @@ static int _benchAesGcmDma(whClientContext* client, whBenchOpContext* ctx,
                                       sizeof(authTag), out);
 
             benchStopRet = wh_Bench_StopOp(ctx, id);
-
-            /* Squash auth error since we are using dummy data */
-            if (ret == AES_GCM_AUTH_E) {
-                ret = 0;
-            }
         }
 
         if (benchStartRet != 0) {
@@ -1247,6 +1257,20 @@ static int _benchAesGcm(whClientContext* client, whBenchOpContext* ctx, int id,
         goto exit;
     }
 
+    if (!encrypt) {
+        /* Decrypt a real ciphertext with its tag. A server may check the tag
+         * first and skip the decryption when it does not match. */
+        ret = wc_AesGcmEncrypt(aes, WH_BENCH_DATA_OUT_BUFFER,
+                               WH_BENCH_DATA_IN_BUFFER, inLen, iv,
+                               WOLFHSM_CFG_BENCH_AES_GCM_IV_SIZE, authTag,
+                               sizeof(authTag), authData, sizeof(authData));
+        if (ret != 0) {
+            WH_BENCH_PRINTF("Failed to wc_AesGcmEncrypt %d\n", ret);
+            goto exit;
+        }
+        memcpy(WH_BENCH_DATA_IN_BUFFER, WH_BENCH_DATA_OUT_BUFFER, inLen);
+    }
+
     for (i = 0; i < WOLFHSM_CFG_BENCH_CRYPT_ITERS; i++) {
         int benchStartRet;
         int benchStopRet;
@@ -1270,11 +1294,6 @@ static int _benchAesGcm(whClientContext* client, whBenchOpContext* ctx, int id,
                                    sizeof(authTag), authData, sizeof(authData));
 
             benchStopRet = wh_Bench_StopOp(ctx, id);
-
-            /* Squash auth error since we are using dummy data */
-            if (ret == AES_GCM_AUTH_E) {
-                ret = 0;
-            }
         }
 
         if (benchStartRet != 0) {
