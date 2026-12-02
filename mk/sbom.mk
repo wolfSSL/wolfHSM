@@ -54,11 +54,37 @@ SBOM_LICENSE_FILE := $(SBOM_ROOT)/LICENSE
 SBOM_LICENSE_OVERRIDE := GPL-3.0-or-later
 SBOM_COPYRIGHT_START := 2024
 ifeq ($(WOLFHSM_SBOM_CFLAGS),)
-SBOM_CFLAGS := $(CFLAGS) $(DEF) $(INC)
+_WH_SBOM_CFLAGS := $(CFLAGS) $(DEF) $(INC)
 else
-SBOM_CFLAGS := $(WOLFHSM_SBOM_CFLAGS)
+_WH_SBOM_CFLAGS := $(WOLFHSM_SBOM_CFLAGS)
 endif
-SBOM_SETTINGS_H := $(SBOM_ROOT)/wolfhsm/wh_settings.h
+_WH_SBOM_SETTINGS := $(SBOM_ROOT)/wolfhsm/wh_settings.h
+# WOLFSSL_LIB=1 does not define WOLFSSL_USER_SETTINGS. The engine
+# adds that macro on a --cflags capture, and wh_settings.h would
+# then read user_settings.h. Expand the build flags here instead.
+# Keep -D and -I only. Other flags write dep files or select
+# the target compiler.
+ifeq ($(WOLFSSL_LIB),1)
+_WH_SBOM_OPTIONS := $(CURDIR)/.wolfhsm-sbom-options.h
+SBOM_PREREQS += $(_WH_SBOM_OPTIONS)
+SBOM_OPTIONS_H := $(_WH_SBOM_OPTIONS)
+SBOM_CFLAGS :=
+SBOM_SETTINGS_H :=
+.PHONY: $(_WH_SBOM_OPTIONS)
+$(_WH_SBOM_OPTIONS):
+	set -e; flags=; \
+	for t in $(_WH_SBOM_CFLAGS); do \
+	  case $$t in \
+	    -D*|-I*) flags="$$flags $$t" ;; \
+	  esac; \
+	done; \
+	$(HOSTCC) -dM -E $$flags \
+	  -include $(_WH_SBOM_SETTINGS) \
+	  -x c /dev/null > $@ || { rm -f $@; exit 1; }
+else
+SBOM_CFLAGS := $(_WH_SBOM_CFLAGS)
+SBOM_SETTINGS_H := $(_WH_SBOM_SETTINGS)
+endif
 SBOM_INCLUDE_DIRS :=
 ifneq ($(CONFIG_DIR),)
 SBOM_INCLUDE_DIRS += $(abspath $(CONFIG_DIR))
@@ -96,6 +122,8 @@ SBOM_APP_COPYRIGHT_START := $(SBOM_COPYRIGHT_START)
 SBOM_APP_VERSION := $(SBOM_VERSION)
 SBOM_APP_CFLAGS := $(SBOM_CFLAGS)
 SBOM_APP_SETTINGS_H := $(SBOM_SETTINGS_H)
+SBOM_APP_OPTIONS_H := $(SBOM_OPTIONS_H)
+SBOM_APP_PREREQS := $(SBOM_PREREQS)
 SBOM_APP_INCLUDE_DIRS := $(SBOM_INCLUDE_DIRS)
 SBOM_APP_MACRO_PREFIX := $(SBOM_MACRO_PREFIX)
 SBOM_APP_DEP_WOLFSSL := $(SBOM_DEP_WOLFSSL)

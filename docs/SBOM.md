@@ -45,6 +45,11 @@ make sbom SBOM_TOOLKIT=/path/to/wolfssl-compliance-tooling
 `make sbom` stops with the line `See docs/SBOM.md` when neither path exists.
 `make` and `make clean` do not need the generator.
 
+`WOLFSSL_LIB=1` links an installed wolfSSL and does not define
+`WOLFSSL_USER_SETTINGS`. The generator would add that macro itself, so
+this build expands `wolfhsm/wh_settings.h` with the real flags and passes
+that dump. The header then includes the installed `wolfssl/options.h`.
+
 `NOCRYPTO=1` records no wolfSSL dependency. The generator is still required.
 
 ```

@@ -237,7 +237,8 @@ clean:
 			$(BUILD_DIR)/*.disasm \
 			wolfhsm-*.cdx.json \
 			wolfhsm-*.spdx.json \
-			wolfhsm-*.spdx
+			wolfhsm-*.spdx \
+			.wolfhsm-sbom-options.h
 
 WOLFHSM_SBOM_APP_NAME := wolfhsm-benchmark
 include $(WOLFHSM_DIR)/mk/sbom.mk

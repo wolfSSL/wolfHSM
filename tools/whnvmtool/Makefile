@@ -164,7 +164,8 @@ clean: clean-test
 	rm -f whNvmImage.bin whNvmImage.hex whNvmImageFF.bin whNvmImageFF.hex
 	rm -f whNvmImageMerge.bin whNvmImageMerge.hex
 	rm -f $(OUT)
-	rm -f wolfhsm-*.cdx.json wolfhsm-*.spdx.json wolfhsm-*.spdx
+	rm -f wolfhsm-*.cdx.json wolfhsm-*.spdx.json wolfhsm-*.spdx \
+		.wolfhsm-sbom-options.h
 
 clean-test:
 	$(MAKE) -C test clean

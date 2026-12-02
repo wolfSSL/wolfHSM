@@ -437,7 +437,8 @@ clean:
 			$(BUILD_DIR)/*.gcno \
 			wolfhsm-*.cdx.json \
 			wolfhsm-*.spdx.json \
-			wolfhsm-*.spdx
+			wolfhsm-*.spdx \
+			.wolfhsm-sbom-options.h
 
 # Rebuild if sources or flags changed before running
 run: build_app

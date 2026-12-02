@@ -336,7 +336,8 @@ clean:
 	@echo "Cleaning build files"
 	@rm -rf $(BUILD_DIR)
 	@rm -f test-suite.log
-	@rm -f wolfhsm-*.cdx.json wolfhsm-*.spdx.json wolfhsm-*.spdx
+	@rm -f wolfhsm-*.cdx.json wolfhsm-*.spdx.json wolfhsm-*.spdx \
+		.wolfhsm-sbom-options.h
 
 # Coverage target: build with coverage, run tests, and generate report
 coverage:

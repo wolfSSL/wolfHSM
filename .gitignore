@@ -16,6 +16,7 @@ tools/sbom/
 wolfhsm-*.cdx.json
 wolfhsm-*.spdx.json
 wolfhsm-*.spdx
+.wolfhsm-sbom-options.h
 
 # Static analysis
 tools/static-analysis/reports/

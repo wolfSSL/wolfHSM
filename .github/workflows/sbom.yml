@@ -40,6 +40,24 @@ jobs:
           grep -q 'docs/SBOM.md' /tmp/sbom-missing.txt
           make -C test clean WOLFSSL_DIR=/tmp/no-wolfssl-engine
 
+      - name: Installed wolfSSL does not force user settings
+        env:
+          WOLFSSL_DIR: ${{ github.workspace }}/wolfssl
+        run: |
+          set -euo pipefail
+          make -C test -n sbom sbom-app WOLFSSL_LIB=1 \
+            WOLFSSL_DIR="$WOLFSSL_DIR" > /tmp/sbom-libmode.txt
+          grep -q '.wolfhsm-sbom-options.h' /tmp/sbom-libmode.txt
+          grep -q -- '--options-h' /tmp/sbom-libmode.txt
+          if grep -q 'WOLFSSL_USER_SETTINGS' /tmp/sbom-libmode.txt; then
+            echo "installed mode still forces WOLFSSL_USER_SETTINGS"
+            exit 1
+          fi
+          if grep -q -- '--cflags' /tmp/sbom-libmode.txt; then
+            echo "installed mode still passes --cflags"
+            exit 1
+          fi
+
       - name: Record the default POSIX build
         env:
           WOLFSSL_DIR: ${{ github.workspace }}/wolfssl
