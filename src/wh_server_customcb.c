@@ -102,7 +102,7 @@ int wh_Server_HandleCustomCbRequest(whServerContext* server, uint16_t magic,
     /* Reply type defaults to the request type. The callback may change it. */
     resp.type = req.type;
 
-    if ((action < WOLFHSM_CFG_SERVER_CUSTOMCB_COUNT) &&
+    if ((req.id == action) && (action < WOLFHSM_CFG_SERVER_CUSTOMCB_COUNT) &&
         (server->customHandlerTable[action] != NULL)) {
         /* If this isn't a query to check if the callback exists, invoke the
          * registered callback, storing the return value in the response  */
@@ -114,7 +114,7 @@ int wh_Server_HandleCustomCbRequest(whServerContext* server, uint16_t magic,
         resp.err = WH_ERROR_OK;
     }
     else {
-        /* No callback at this ID, or the ID is past the end of the table */
+        /* No callback at this ID, or the ID is out of range */
         resp.err = WH_ERROR_NOHANDLER;
     }
 

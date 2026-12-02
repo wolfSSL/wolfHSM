@@ -28,6 +28,8 @@
 
 #include <stdint.h>
 
+#include "wolfhsm/wh_utils.h"
+
 /* Type indicator for custom request/response messages. Indicates how
  * to interpret whMessageCustomData */
 typedef enum {
@@ -83,6 +85,11 @@ typedef struct {
     int32_t  err;  /* wolfHSM-specific error. If err != 0, rc is invalid */
     whMessageCustomCb_Data data;
 } whMessageCustomCb_Response;
+
+WH_UTILS_STATIC_ASSERT(sizeof(whMessageCustomCb_Response) <=
+                           WOLFHSM_CFG_COMM_DATA_LEN,
+                       "WOLFHSM_CFG_CUSTOMCB_LEN too large for "
+                       "WOLFHSM_CFG_COMM_DATA_LEN");
 
 
 /* Translates a custom request message. The whMessageCustomCb_Request.data field

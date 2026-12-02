@@ -21,7 +21,8 @@
  * test-refactor/misc/wh_test_customcb.c
  *
  * Server custom callbacks: registration, the registered check, the request
- * and reply round trip, and the errors wolfHSM reports in err.
+ * and reply round trip, the errors wolfHSM reports in err, and replies to a
+ * client of the other byte order.
  */
 
 #include "wolfhsm/wh_settings.h"
@@ -332,6 +333,40 @@ static int _whTest_CustomCbIdOutOfRange(TestCtx* t)
     return WH_ERROR_OK;
 }
 
+/* The message header holds only the low 8 bits of the ID. An ID that matches a
+ * registered slot only in those bits, or a request whose ID differs from its
+ * header, must not run a callback */
+static int _whTest_CustomCbIdMismatch(TestCtx* t)
+{
+    whMessageCustomCb_Request  req;
+    whMessageCustomCb_Response resp;
+
+    /* _errCb would set rc if it ran */
+    WH_TEST_RETURN_ON_FAIL(wh_Server_RegisterCustomCb(t->server, 0, _errCb));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_RegisterCustomCb(t->server, 1, _errCb));
+
+    memset(&req, 0, sizeof(req));
+    req.id   = 256; /* same low 8 bits as 0 */
+    req.type = WH_MESSAGE_CUSTOM_CB_TYPE_USER_DEFINED_START;
+    WH_TEST_RETURN_ON_FAIL(_CheckRegistered(t, req.id, WH_ERROR_NOHANDLER));
+    WH_TEST_RETURN_ON_FAIL(_Call(t, &req, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(resp.rc == 0);
+    WH_TEST_ASSERT_RETURN(resp.id == req.id);
+
+    /* ID 1 sent with header action 0 */
+    req.id = 1;
+    memset(&resp, 0, sizeof(resp));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_SendRequest(
+        t->client, WH_MESSAGE_GROUP_CUSTOM, 0, (uint16_t)sizeof(req), &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(t->server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(t->client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(resp.rc == 0);
+
+    return WH_ERROR_OK;
+}
+
 /* A request of the wrong size gets an error reply and the callback does not
  * run. The reply must not carry old bytes from the server buffer */
 static int _whTest_CustomCbMalformed(TestCtx* t)
@@ -365,13 +400,67 @@ static int _whTest_CustomCbMalformed(TestCtx* t)
     return WH_ERROR_OK;
 }
 
+/* The loopback pair cannot show a client of the other byte order, so translate
+ * a reply directly, as the server does for such a client. */
+static int _whTest_CustomCbReplyByteOrder(void)
+{
+    whMessageCustomCb_Response src;
+    whMessageCustomCb_Response dst;
+
+    memset(&src, 0, sizeof(src));
+    memset(&dst, 0, sizeof(dst));
+    src.type                   = WH_MESSAGE_CUSTOM_CB_TYPE_DMA32;
+    src.data.dma32.client_addr = 0x01020304u;
+    src.data.dma32.client_sz   = 0x05060708u;
+    src.data.dma32.server_addr = 0x090a0b0cu;
+    src.data.dma32.server_sz   = 0x0d0e0f10u;
+
+    /* Same byte order: the reply is unchanged */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_NATIVE, &src, &dst));
+    WH_TEST_ASSERT_RETURN(memcmp(&dst, &src, sizeof(src)) == 0);
+
+    /* Other byte order: every DMA field swaps */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_SWAP, &src, &dst));
+    WH_TEST_ASSERT_RETURN(dst.type == 0x01000000u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.client_addr == 0x04030201u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.client_sz == 0x08070605u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.server_addr == 0x0c0b0a09u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.server_sz == 0x100f0e0du);
+
+    memset(&src, 0, sizeof(src));
+    memset(&dst, 0, sizeof(dst));
+    src.type                   = WH_MESSAGE_CUSTOM_CB_TYPE_DMA64;
+    src.data.dma64.client_addr = 0x0102030405060708ull;
+    src.data.dma64.client_sz   = 0x1112131415161718ull;
+    src.data.dma64.server_addr = 0x2122232425262728ull;
+    src.data.dma64.server_sz   = 0x3132333435363738ull;
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_SWAP, &src, &dst));
+    WH_TEST_ASSERT_RETURN(dst.type == 0x02000000u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.client_addr == 0x0807060504030201ull);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.client_sz == 0x1817161514131211ull);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.server_addr == 0x2827262524232221ull);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.server_sz == 0x3837363534333231ull);
+
+    /* Translating in place gives the same result */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_SWAP, &src, &src));
+    WH_TEST_ASSERT_RETURN(memcmp(&src, &dst, sizeof(src)) == 0);
+
+    return WH_ERROR_OK;
+}
+
 static int _whTest_CustomCbAll(TestCtx* t)
 {
     WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbLoopback(t));
     WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbOwnReplyType(t));
     WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbCallbackError(t));
     WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbIdOutOfRange(t));
+    WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbIdMismatch(t));
     WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbMalformed(t));
+    WH_TEST_RETURN_ON_FAIL(_whTest_CustomCbReplyByteOrder());
     return WH_ERROR_OK;
 }
 
