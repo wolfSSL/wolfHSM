@@ -164,9 +164,15 @@ clean: clean-test
 	rm -f whNvmImage.bin whNvmImage.hex whNvmImageFF.bin whNvmImageFF.hex
 	rm -f whNvmImageMerge.bin whNvmImageMerge.hex
 	rm -f $(OUT)
+	rm -f wolfhsm-*.cdx.json wolfhsm-*.spdx.json wolfhsm-*.spdx
 
 clean-test:
 	$(MAKE) -C test clean
+
+WOLFHSM_SBOM_CFLAGS := $(CFLAGS) $(CFLAGS_EXTRA)
+WOLFHSM_SBOM_APP_NAME := wolfhsm-nvmtool
+WOLFHSM_SBOM_APP_SRCS := $(CURDIR)/whnvmtool.c
+include $(WOLFHSM_DIR)/mk/sbom.mk
 
 # PHONY targets
 .PHONY: all clean test-gen test-invalid test

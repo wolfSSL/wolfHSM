@@ -1,0 +1,145 @@
+name: SBOM
+
+on:
+  push:
+    branches: [ 'main', 'release/**' ]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [ '*' ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  posix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # The wolfHSM build pin does not contain tools/sbom yet.
+      # This commit is wolfSSL master, which does.
+      - uses: ./.github/actions/checkout-wolfssl
+        with:
+          ref: cb84a040e06e166d099a51740611a42c9ba3ea78
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: A tree with no engine stops and names the document
+        run: |
+          set -euo pipefail
+          set +e
+          make -C test sbom WOLFSSL_DIR=/tmp/no-wolfssl-engine \
+            > /tmp/sbom-missing.txt 2>&1
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -q 'docs/SBOM.md' /tmp/sbom-missing.txt
+          make -C test clean WOLFSSL_DIR=/tmp/no-wolfssl-engine
+
+      - name: Record the default POSIX build
+        env:
+          WOLFSSL_DIR: ${{ github.workspace }}/wolfssl
+        run: |
+          set -euo pipefail
+          make -C test sbom sbom-app WOLFSSL_DIR="$WOLFSSL_DIR"
+          python3 "$WOLFSSL_DIR/tools/sbom/validate_sbom.py" \
+            --name-prefix wolfhsm \
+            --require-dep-version wolfssl \
+            test/wolfhsm-[0-9]*.cdx.json \
+            test/wolfhsm-[0-9]*.spdx.json \
+            test/wolfhsm-test-*.cdx.json \
+            test/wolfhsm-test-*.spdx.json
+          python3 - <<'PY'
+          import glob, json
+          libs = sorted(glob.glob("test/wolfhsm-[0-9]*.cdx.json"))
+          apps = sorted(glob.glob("test/wolfhsm-test-*.cdx.json"))
+          assert len(libs) == 1 and len(apps) == 1, (libs, apps)
+          for path in libs + apps:
+              cdx = json.load(open(path))
+              text = open(path).read()
+              props = cdx["metadata"]["component"].get("properties", [])
+              names = [p.get("name", "") for p in props]
+              comps = [c.get("name") for c in cdx.get("components", [])]
+              assert "wolfssl" in comps, (path, comps)
+              assert any(n.endswith("WOLFHSM_CFG_GLOBAL_KEYS") for n in names), path
+              assert not any(n.endswith("WOLFSSL_USER_SETTINGS") for n in names), path
+              assert "/home/" not in text and "/Users/" not in text, path
+          assert json.load(open(apps[0]))["metadata"]["component"]["name"] == "wolfhsm-test"
+          print("posix ok")
+          PY
+          epoch=1796169600
+          for target in sbom sbom-app; do
+            if [ "$target" = sbom ]; then
+              out=SBOM
+            else
+              out=SBOM_APP
+            fi
+            SOURCE_DATE_EPOCH=$epoch make -C test $target \
+              WOLFSSL_DIR="$WOLFSSL_DIR" \
+              ${out}_CDX_OUT=/tmp/hsm-$target-a.cdx.json \
+              ${out}_SPDX_OUT=/tmp/hsm-$target-a.spdx.json
+            SOURCE_DATE_EPOCH=$epoch make -C test $target \
+              WOLFSSL_DIR="$WOLFSSL_DIR" \
+              ${out}_CDX_OUT=/tmp/hsm-$target-b.cdx.json \
+              ${out}_SPDX_OUT=/tmp/hsm-$target-b.spdx.json
+            cmp /tmp/hsm-$target-a.cdx.json /tmp/hsm-$target-b.cdx.json
+            cmp /tmp/hsm-$target-a.spdx.json /tmp/hsm-$target-b.spdx.json
+          done
+          python3 - <<'PY'
+          import json
+          doc = json.load(open("/tmp/hsm-sbom-a.cdx.json"))
+          assert doc["metadata"]["timestamp"] == "2026-12-02T00:00:00Z", doc["metadata"]["timestamp"]
+          print("epoch ok")
+          PY
+
+  nocrypto:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checkout-wolfssl
+        with:
+          ref: cb84a040e06e166d099a51740611a42c9ba3ea78
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Record the builds that do not use wolfSSL
+        env:
+          WOLFSSL_DIR: ${{ github.workspace }}/wolfssl
+        run: |
+          set -euo pipefail
+          make -C test sbom NOCRYPTO=1 WOLFSSL_DIR="$WOLFSSL_DIR"
+          make -C benchmark sbom NOCRYPTO=1 WOLFSSL_DIR="$WOLFSSL_DIR"
+          make -C examples/posix/wh_posix_server sbom NOCRYPTO=1 \
+            WOLFSSL_DIR="$WOLFSSL_DIR"
+          make -C examples/posix/wh_posix_client sbom NOCRYPTO=1 \
+            WOLFSSL_DIR="$WOLFSSL_DIR"
+          make -C test-refactor/posix sbom NOCRYPTO=1 \
+            WOLFSSL_DIR="$WOLFSSL_DIR"
+          make -C tools/whnvmtool sbom sbom-app NOCRYPTO=1 \
+            CFLAGS_EXTRA=-DWOLFHSM_CFG_DEBUG WOLFSSL_DIR="$WOLFSSL_DIR"
+          python3 "$WOLFSSL_DIR/tools/sbom/validate_sbom.py" \
+            --name-prefix wolfhsm \
+            test/wolfhsm-[0-9]*.cdx.json \
+            test/wolfhsm-[0-9]*.spdx.json \
+            tools/whnvmtool/wolfhsm-nvmtool-*.cdx.json \
+            tools/whnvmtool/wolfhsm-nvmtool-*.spdx.json
+          python3 - <<'PY'
+          import glob, json
+          lib = json.load(open(glob.glob("test/wolfhsm-[0-9]*.cdx.json")[0]))
+          props = lib["metadata"]["component"].get("properties", [])
+          names = [p.get("name", "") for p in props]
+          comps = [c.get("name") for c in lib.get("components", [])]
+          assert "wolfssl" not in comps, comps
+          assert any(n.endswith("WOLFHSM_CFG_NO_CRYPTO") for n in names)
+          nvm = json.load(open(glob.glob(
+              "tools/whnvmtool/wolfhsm-nvmtool-*.cdx.json")[0]))
+          nvm_props = nvm["metadata"]["component"].get("properties", [])
+          nvm_names = [p.get("name", "") for p in nvm_props]
+          assert any(n.endswith("WOLFHSM_CFG_ENABLE_SERVER") for n in nvm_names)
+          assert any(n.endswith("WOLFHSM_CFG_DEBUG") for n in nvm_names)
+          print("nocrypto ok")
+          PY

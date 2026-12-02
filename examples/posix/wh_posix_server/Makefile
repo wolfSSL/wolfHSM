@@ -224,5 +224,11 @@ clean:
 			$(BUILD_DIR)/*.o \
 			$(BUILD_DIR)/*.a \
 			$(BUILD_DIR)/*.sym \
-			$(BUILD_DIR)/*.disasm
+			$(BUILD_DIR)/*.disasm \
+			wolfhsm-*.cdx.json \
+			wolfhsm-*.spdx.json \
+			wolfhsm-*.spdx
+
+WOLFHSM_SBOM_APP_NAME := wolfhsm-posix-server
+include $(WOLFHSM_DIR)/mk/sbom.mk
 
