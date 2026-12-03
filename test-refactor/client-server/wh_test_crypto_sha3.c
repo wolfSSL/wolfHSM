@@ -773,6 +773,8 @@ static int _whTest_Sha3RawRequests(whClientContext* ctx, int hashType, int dma,
         const whTestSha3RawRequest* r = &reqs[i];
 
         memset(dataPtr, 0, sizeof(*hdr) + reqSz);
+        /* Nonzero state, which the reply padding must not echo */
+        memset(req->resumeState.s, 0xA5, sizeof(req->resumeState.s));
         hdr->algoType    = (whMessageCrypto_AlgoType)hashType;
         hdr->affinity    = ctx->cryptoAffinity;
         req->isLastBlock = r->isLastBlock;
@@ -804,6 +806,24 @@ static int _whTest_Sha3RawRequests(whClientContext* ctx, int hashType, int dma,
                                "expected %d\n",
                                hashType, dma, (unsigned)i, rc, expected);
                 ret = WH_ERROR_ABORTED;
+            }
+        }
+        if ((ret == WH_ERROR_OK) && (rc == WH_ERROR_OK)) {
+            const uint8_t* resData =
+                dataPtr + sizeof(whMessageCrypto_GenericResponseHeader);
+            const whMessageCrypto_Sha3Response* res =
+                dma ? &((const whMessageCrypto_Sha3DmaResponse*)resData)->res
+                    : (const whMessageCrypto_Sha3Response*)resData;
+            size_t k;
+
+            for (k = 0; k < sizeof(res->WH_PAD); k++) {
+                if (res->WH_PAD[k] != 0) {
+                    WH_ERROR_PRINT("type %d dma %d raw request %u reply "
+                                   "padding not zero\n",
+                                   hashType, dma, (unsigned)i);
+                    ret = WH_ERROR_ABORTED;
+                    break;
+                }
             }
         }
     }
@@ -910,9 +930,14 @@ static int _whTest_Sha3ServerRequests(whClientContext* ctx, const char* name,
         };
 
         if (isXof) {
-            /* SHAKE is not offered over DMA */
-            ret = _whTest_Sha3RawRequests(ctx, hashType, 1, accepted,
-                                          WH_TEST_SHA3_RAW_CNT(accepted),
+            /* SHAKE is not offered over DMA. No data, so the request fits */
+            const whTestSha3RawRequest xofDma[] = {
+                {0, 0, 0,     0, 0, 0, 0, 0},
+                {1, 0, finSz, 0, 0, 0, 0, 0},
+            };
+
+            ret = _whTest_Sha3RawRequests(ctx, hashType, 1, xofDma,
+                                          WH_TEST_SHA3_RAW_CNT(xofDma),
                                           NOT_COMPILED_IN);
         }
         else {

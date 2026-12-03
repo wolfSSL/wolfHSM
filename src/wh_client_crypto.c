@@ -9898,7 +9898,7 @@ static int _Sha3Oneshot(whClientContext* ctx, wc_Sha3* sha,
                         const uint8_t* in, uint32_t inLen, uint8_t* out,
                         uint32_t outSz)
 {
-    int             ret;
+    int             ret = WH_ERROR_OK;
     _Sha3SavedState saved;
 
     if (ctx == NULL || sha == NULL || (in == NULL && inLen != 0)) {
@@ -9907,7 +9907,10 @@ static int _Sha3Oneshot(whClientContext* ctx, wc_Sha3* sha,
 
     _Sha3SaveState(sha, &saved);
 
-    ret = _Sha3UpdateAll(ctx, sha, v, in, inLen);
+    /* A final with no output is only a reset, which discards the input */
+    if ((out == NULL) || (outSz > 0)) {
+        ret = _Sha3UpdateAll(ctx, sha, v, in, inLen);
+    }
     if ((ret == WH_ERROR_OK) && (op == WH_MESSAGE_CRYPTO_SHA3_OP_ABSORB)) {
         ret = _Sha3StateOp(ctx, sha, v, op, NULL, 0);
     }

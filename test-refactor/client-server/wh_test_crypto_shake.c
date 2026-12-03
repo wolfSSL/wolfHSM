@@ -439,6 +439,7 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
     int      devId = WH_CLIENT_DEVID(ctx);
     int      ret;
     int      i;
+    uint16_t seq;
     wc_Shake sha[1];
     uint8_t  out[1] = {0xA5};
     uint8_t  again[32];
@@ -475,10 +476,16 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
         }
     }
 
-    /* The direct API resets too, so sha is ready for reuse */
+    /* The direct API resets too, without sending the discarded input */
     if (ret == 0) {
+        seq = ctx->comm->seq;
         ret =
             v->clientHashFn(ctx, sha, shakeTestIn, 2u * v->blockSize, out, 0u);
+        if ((ret == 0) && (seq != ctx->comm->seq)) {
+            WH_ERROR_PRINT("%s direct zero-length final sent a request\n",
+                           v->name);
+            ret = WH_ERROR_ABORTED;
+        }
     }
     if (ret == 0) {
         ret = v->updateFn(sha, shakeTestIn, 4u);
