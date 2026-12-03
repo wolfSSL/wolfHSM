@@ -5466,6 +5466,7 @@ typedef struct {
     void (*freeFn)(wc_Sha3* sha);
 } _Sha3VariantOps;
 
+/* clang-format off */
 static const _Sha3VariantOps _Sha3Variants[] = {
 #ifndef WOLFSSL_NOSHA3_224
     {WC_HASH_TYPE_SHA3_224, WC_SHA3_224_BLOCK_SIZE, WC_SHA3_224_DIGEST_SIZE,
@@ -5498,6 +5499,7 @@ static const _Sha3VariantOps _Sha3Variants[] = {
      wc_Shake256_SqueezeBlocks, wc_Shake256_Free},
 #endif /* WOLFSSL_SHAKE256 */
 };
+/* clang-format on */
 
 static const _Sha3VariantOps* _Sha3LookupOps(int hashType)
 {
