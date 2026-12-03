@@ -10191,7 +10191,8 @@ int wh_Client_Shake256SqueezeBlocks(whClientContext* ctx, wc_Shake* sha,
 #endif /* WOLFSSL_SHAKE256 */
 #endif /* WOLFSSL_SHAKE128 || WOLFSSL_SHAKE256 */
 
-#ifdef WOLFHSM_CFG_DMA
+#if defined(WOLFHSM_CFG_DMA) && \
+    defined(WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ)
 /* SHA3 DMA helpers - inline first block (assembled from partial buffer) plus
  * whole-block DMA input. Final goes inline-only. */
 
@@ -10210,7 +10211,7 @@ static int _Sha3DmaUpdateRequest(whClientContext* ctx, wc_Sha3* sha,
     const uint8_t*                  dmaBase        = NULL;
     uint32_t                        dmaSz          = 0;
     uint32_t                        savedI;
-    uint8_t                         savedT[WC_SHA3_224_BLOCK_SIZE];
+    uint8_t savedT[WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ];
 
     if (ctx == NULL || sha == NULL || requestSent == NULL ||
         (in == NULL && inLen != 0)) {
@@ -10598,7 +10599,7 @@ int wh_Client_Sha3_512DmaFinalResponse(whClientContext* ctx, wc_Sha3* sha,
     return _Sha3DmaFinalResponse(ctx, sha, &whSha3_512, out);
 }
 #endif /* !WOLFSSL_NOSHA3_512 */
-#endif /* WOLFHSM_CFG_DMA */
+#endif /* WOLFHSM_CFG_DMA && WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ */
 
 #endif /* WOLFSSL_SHA3 */
 

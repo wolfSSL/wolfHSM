@@ -993,18 +993,28 @@ WH_UTILS_STATIC_ASSERT(sizeof(whMessageCrypto_Sha3Response) ==
      (uint32_t)sizeof(whMessageCrypto_GenericResponseHeader) - \
      (uint32_t)sizeof(whMessageCrypto_Sha3Response))
 
-/* Largest block among the enabled variants. Left undefined when none are. */
+/* Largest fixed-output block, the only kind offered over DMA */
 #if defined(WOLFSSL_SHA3)
+#ifndef WOLFSSL_NOSHA3_224
+#define WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ 144u
+#elif !defined(WOLFSSL_NOSHA3_256)
+#define WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ 136u
+#elif !defined(WOLFSSL_NOSHA3_384)
+#define WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ 104u
+#elif !defined(WOLFSSL_NOSHA3_512)
+#define WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ 72u
+#endif /* !WOLFSSL_NOSHA3_224 */
+
+/* Largest block among all enabled variants. Left undefined when none are. */
 #ifdef WOLFSSL_SHAKE128
 #define WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ 168u
-#elif !defined(WOLFSSL_NOSHA3_224)
-#define WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ 144u
-#elif !defined(WOLFSSL_NOSHA3_256) || defined(WOLFSSL_SHAKE256)
+#elif defined(WOLFSSL_SHAKE256) &&                          \
+    (!defined(WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ) || \
+     (WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ < 136u))
 #define WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ 136u
-#elif !defined(WOLFSSL_NOSHA3_384)
-#define WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ 104u
-#elif !defined(WOLFSSL_NOSHA3_512)
-#define WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ 72u
+#elif defined(WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ)
+#define WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ \
+    WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ
 #endif
 #endif /* WOLFSSL_SHA3 */
 
@@ -1429,7 +1439,8 @@ typedef struct {
     whMessageCrypto_Sha3Response  res;
 } whMessageCrypto_Sha3DmaResponse;
 
-#if defined(WOLFHSM_CFG_DMA) && defined(WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ)
+#if defined(WOLFHSM_CFG_DMA) && \
+    defined(WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ)
 /* The DMA update/final paths copy one assembled block inline immediately after
  * the (larger) Sha3DmaRequest header, before wh_Client_SendRequest can reject
  * an oversized message. The non-DMA assert above bounds only
@@ -1438,10 +1449,10 @@ typedef struct {
 WH_UTILS_STATIC_ASSERT(
     (uint32_t)sizeof(whMessageCrypto_GenericRequestHeader) +
             (uint32_t)sizeof(whMessageCrypto_Sha3DmaRequest) +
-            WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ <=
+            WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ <=
         (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
     "Comm buffer too small for a SHA3 DMA block");
-#endif /* WOLFHSM_CFG_DMA && WH_MESSAGE_CRYPTO_SHA3_MAX_BLOCK_SZ */
+#endif /* WOLFHSM_CFG_DMA && WH_MESSAGE_CRYPTO_SHA3_FIXED_MAX_BLOCK_SZ */
 
 int wh_MessageCrypto_TranslateSha3DmaRequest(
     uint16_t magic, const whMessageCrypto_Sha3DmaRequest* src,
