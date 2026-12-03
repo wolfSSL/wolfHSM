@@ -84,6 +84,7 @@ typedef struct {
 #endif
 } whTestSha3Variant;
 
+/* clang-format off */
 static const whTestSha3Variant whTestSha3Variants[] = {
 #ifndef WOLFSSL_NOSHA3_224
     {
@@ -182,6 +183,7 @@ static const whTestSha3Variant whTestSha3Variants[] = {
     },
 #endif
 };
+/* clang-format on */
 
 /* Reference hash via software (INVALID_DEVID) for cross-checks. */
 static int whTest_Sha3Reference(const whTestSha3Variant* v, const uint8_t* in,
@@ -821,50 +823,50 @@ static int _whTest_Sha3ServerRequests(whClientContext* ctx, const char* name,
                                       int hashType, uint32_t rate,
                                       uint32_t digestSize)
 {
-    const uint32_t maxOut = WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ;
-    const uint32_t maxSqz = (maxOut / rate) * rate;
-    const uint32_t finSz  = (digestSize != 0) ? digestSize : maxOut;
+    const uint32_t maxOut     = WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ;
+    const uint32_t maxSqz     = (maxOut / rate) * rate;
+    const uint32_t finSz      = (digestSize != 0) ? digestSize : maxOut;
+    const uint32_t keccakFlag = WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256;
     /* Update and final, for every variant */
     const whTestSha3RawRequest accepted[] = {
-        {0, rate, 0, 0, 0, 0, 0, 0},
+        {0, rate,      0,     0, 0, 0, 0, 0},
         {1, rate - 1u, finSz, 0, 0, 0, 0, 0},
     };
     /* Update and final in Keccak mode, if the server offers it */
     const whTestSha3RawRequest keccak[] = {
-        {0, rate, 0, WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256, 0, 0, 0, 0},
-        {1, rate - 1u, finSz, WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256, 0, 0, 0,
-         0},
+        {0, rate,      0,     keccakFlag, 0, 0, 0, 0},
+        {1, rate - 1u, finSz, keccakFlag, 0, 0, 0, 0},
     };
     /* Absorb and squeeze, SHAKE only */
     const whTestSha3RawRequest xofOps[] = {
-        {1, rate - 1u, 0, 0, 0, 0, 0, 0},
-        {0, 0, maxSqz, 0, 0, 0, 0, 0},
+        {1, rate - 1u, 0,      0, 0, 0, 0, 0},
+        {0, 0,         maxSqz, 0, 0, 0, 0, 0},
     };
     const whTestSha3RawRequest rejected[] = {
         /* Shorter than the request struct, then shorter than inSz */
-        {1, 0, finSz, 0, 1u, 0, 0, 0},
-        {1, 10u, finSz, 0, 1u, 0, 0, 0},
+        {1, 0,    finSz,       0,               1u, 0, 0, 0},
+        {1, 10u,  finSz,       0,               1u, 0, 0, 0},
         /* Update not in whole blocks */
-        {0, 1u, 0, 0, 0, 0, 0, 0},
+        {0, 1u,   0,           0,               0,  0, 0, 0},
         /* Final with a full-block tail, or too much output */
-        {1, rate, finSz, 0, 0, 0, 0, 0},
-        {1, 0, maxOut + 1u, 0, 0, 0, 0, 0},
+        {1, rate, finSz,       0,               0,  0, 0, 0},
+        {1, 0,    maxOut + 1u, 0,               0,  0, 0, 0},
         /* Unknown flags */
-        {0, rate, 0, WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256 << 1, 0, 0, 0, 0},
+        {0, rate, 0,           keccakFlag << 1, 0,  0, 0, 0},
     };
     /* SHAKE: absorb with a full tail, squeeze with input or bad sizes */
     const whTestSha3RawRequest xofRejected[] = {
-        {1, rate, 0, 0, 0, 0, 0, 0},
-        {0, 1u, rate, 0, 0, 0, 0, 0},
-        {0, 0, rate + 1u, 0, 0, 0, 0, 0},
-        {0, 0, maxSqz + rate, 0, 0, 0, 0, 0},
+        {1, rate, 0,             0, 0, 0, 0, 0},
+        {0, 1u,   rate,          0, 0, 0, 0, 0},
+        {0, 0,    rate + 1u,     0, 0, 0, 0, 0},
+        {0, 0,    maxSqz + rate, 0, 0, 0, 0, 0},
     };
     /* SHA3: wrong digest size, absorb and squeeze */
     const whTestSha3RawRequest fixedRejected[] = {
         {1, 0, digestSize - 1u, 0, 0, 0, 0, 0},
         {1, 0, digestSize + 1u, 0, 0, 0, 0, 0},
-        {1, 0, 0, 0, 0, 0, 0, 0},
-        {0, 0, rate, 0, 0, 0, 0, 0},
+        {1, 0, 0,               0, 0, 0, 0, 0},
+        {0, 0, rate,            0, 0, 0, 0, 0},
     };
     const int isXof = (digestSize == 0);
     int       ret;
@@ -901,10 +903,10 @@ static int _whTest_Sha3ServerRequests(whClientContext* ctx, const char* name,
     if (ret == WH_ERROR_OK) {
         /* DMA: output reserved, final with DMA input, partial DMA blocks */
         const whTestSha3RawRequest dmaRejected[] = {
-            {0, rate, 0, 0, 0, 0, 0x1000u, 0},
-            {0, rate, 0, 0, 0, 0, 0, 8u},
-            {1, 0, finSz, 0, 0, rate, 0, 0},
-            {0, 0, 0, 0, 0, 1u, 0, 0},
+            {0, rate, 0,     0, 0, 0,    0x1000u, 0 },
+            {0, rate, 0,     0, 0, 0,    0,       8u},
+            {1, 0,    finSz, 0, 0, rate, 0,       0 },
+            {0, 0,    0,     0, 0, 1u,   0,       0 },
         };
 
         if (isXof) {

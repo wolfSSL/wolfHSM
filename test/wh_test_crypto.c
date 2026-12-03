@@ -7549,6 +7549,7 @@ typedef struct {
 #endif
 } whTestSha3Variant;
 
+/* clang-format off */
 static const whTestSha3Variant whTestSha3Variants[] = {
 #ifndef WOLFSSL_NOSHA3_224
     {
@@ -7647,6 +7648,7 @@ static const whTestSha3Variant whTestSha3Variants[] = {
     },
 #endif
 };
+/* clang-format on */
 
 /* Reference hash via software (INVALID_DEVID) for cross-checks. */
 static int whTest_Sha3Reference(const whTestSha3Variant* v, const uint8_t* in,
