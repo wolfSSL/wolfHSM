@@ -517,7 +517,6 @@ static int _ShakeTestKeccakFlag(whClientContext* ctx, const shakeTestVariant* v)
         int      devId = (i == 0) ? WH_CLIENT_DEVID(ctx) : INVALID_DEVID;
         uint8_t* out   = (i == 0) ? dev : sw;
 
-        seq = ctx->comm->seq;
         ret = v->initFn(sha, NULL, devId);
         if (ret == 0) {
             ret = wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
@@ -525,6 +524,8 @@ static int _ShakeTestKeccakFlag(whClientContext* ctx, const shakeTestVariant* v)
         if (ret == 0) {
             ret = v->updateFn(sha, shakeTestIn, v->blockSize + 3u);
         }
+        /* The update sends a block, so check only the final went out */
+        seq = ctx->comm->seq;
         if (ret == 0) {
             ret = v->finalFn(sha, out, sizeof(dev));
         }
@@ -535,7 +536,7 @@ static int _ShakeTestKeccakFlag(whClientContext* ctx, const shakeTestVariant* v)
             return ret;
         }
         if ((i == 0) && (seq == ctx->comm->seq)) {
-            WH_ERROR_PRINT("%s keccak-flag hash not on the server\n", v->name);
+            WH_ERROR_PRINT("%s keccak-flag final not on the server\n", v->name);
             return WH_ERROR_ABORTED;
         }
     }
