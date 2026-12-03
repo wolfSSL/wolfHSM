@@ -773,6 +773,8 @@ int wh_MessageCrypto_TranslateSha3Response(
         return WH_ERROR_BADARGS;
     }
     WH_T32(magic, dest, src, outSz);
+    /* The padding goes on the wire, so it must not echo old buffer data */
+    memset(dest->WH_PAD, 0, sizeof(dest->WH_PAD));
     return wh_MessageCrypto_TranslateSha3State(magic, &src->resumeState,
                                                &dest->resumeState);
 }
