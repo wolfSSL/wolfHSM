@@ -132,6 +132,7 @@ int wh_Client_CryptoCb(int devId, wc_CryptoInfo* info, void* inCtx)
     /* Propagate the error unchanged so if the algo is unsupported
      * (CRYPTOCB_UNAVAILABLE), wolfCrypt can fall back to its default
      * (software) implementation for operations wolfHSM does not offload.
+     * Errors from the server, such as NOT_COMPILED_IN, have no fallback.
      * Eventually we want this to be a hard error, but there are edge cases
      * around compound operations that need to be carefully handled and may
      * require changes to wolfCrypt to successfully facilitate. */

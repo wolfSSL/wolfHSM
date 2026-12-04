@@ -5443,6 +5443,11 @@ static int _Sha3CheckRequest(const whMessageCrypto_Sha3Request* req,
     if ((req->flags & ~WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256) != 0) {
         ok = 0;
     }
+    /* Keccak-256 is SHA3-256 only. wolfCrypt would apply it to SHAKE256 */
+    if (((req->flags & WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256) != 0) &&
+        (ops->hashType != WC_HASH_TYPE_SHA3_256)) {
+        ok = 0;
+    }
     return ok ? WH_ERROR_OK : WH_ERROR_BADARGS;
 }
 
@@ -5454,20 +5459,20 @@ static int _Sha3Resume(const _Sha3VariantOps* ops, wc_Sha3* sha, int devId,
         ((req->flags & WH_MESSAGE_CRYPTO_SHA3_FLAG_KECCAK256) != 0);
     int ret;
 
-#if !defined(WOLFSSL_HASH_FLAGS) || defined(WOLFSSL_NO_KECCAK256)
+#if !defined(WOLFHSM_CFG_KECCAK256) || defined(WOLFSSL_NO_KECCAK256)
     /* Keccak-256 is a separate hash, which this server does not offer */
     if (keccak) {
         return NOT_COMPILED_IN;
     }
-#endif /* !WOLFSSL_HASH_FLAGS || WOLFSSL_NO_KECCAK256 */
+#endif /* !WOLFHSM_CFG_KECCAK256 || WOLFSSL_NO_KECCAK256 */
     ret = ops->initFn(sha, NULL, devId);
     if (ret == 0) {
         memcpy(sha->s, req->resumeState.s, sizeof(sha->s));
-#if defined(WOLFSSL_HASH_FLAGS) && !defined(WOLFSSL_NO_KECCAK256)
+#if defined(WOLFHSM_CFG_KECCAK256) && !defined(WOLFSSL_NO_KECCAK256)
         if (keccak) {
             ret = wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
         }
-#endif /* WOLFSSL_HASH_FLAGS && !WOLFSSL_NO_KECCAK256 */
+#endif /* WOLFHSM_CFG_KECCAK256 && !WOLFSSL_NO_KECCAK256 */
     }
     return ret;
 }
@@ -7244,7 +7249,6 @@ static int _HandleSha3Dma(whServerContext* ctx, int hashType, uint16_t magic,
     if (((uint32_t)req.req.inSz >
          (uint32_t)(inSize - sizeof(whMessageCrypto_Sha3DmaRequest))) ||
         (_Sha3CheckRequest(&req.req, ops, maxOut) != WH_ERROR_OK) ||
-        (req.output.addr != 0) || (req.output.sz != 0) ||
         (isFinal ? (req.input.sz != 0)
                  : ((req.input.sz % ops->blockSize) != 0))) {
         return WH_ERROR_BADARGS;

@@ -1425,11 +1425,9 @@ int wh_MessageCrypto_TranslateSha2DmaResponse(
  * Non-final: DMA input must be whole blocks. req.inSz is 0 or BLOCK_SIZE
  *   (assembled first block from client partial buffer).
  * Final: req.inSz is 0..(BLOCK_SIZE-1), no DMA input.
- * output is reserved for SHAKE and must be empty.
  */
 typedef struct {
     whMessageCrypto_DmaBuffer   input;
-    whMessageCrypto_DmaBuffer   output;
     whMessageCrypto_Sha3Request req;
 } whMessageCrypto_Sha3DmaRequest;
 

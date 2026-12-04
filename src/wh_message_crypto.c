@@ -1149,10 +1149,6 @@ int wh_MessageCrypto_TranslateSha3DmaRequest(
     }
     ret = wh_MessageCrypto_TranslateDmaBuffer(magic, &src->input, &dest->input);
     if (ret == 0) {
-        ret = wh_MessageCrypto_TranslateDmaBuffer(magic, &src->output,
-                                                  &dest->output);
-    }
-    if (ret == 0) {
         ret =
             wh_MessageCrypto_TranslateSha3Request(magic, &src->req, &dest->req);
     }

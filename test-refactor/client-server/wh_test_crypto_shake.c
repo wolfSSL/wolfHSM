@@ -476,27 +476,37 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
         }
     }
 
-    /* The direct API resets too, without sending the discarded input */
-    if (ret == 0) {
+    /* The direct and async APIs reset too, without sending a request */
+    for (i = 0; (ret == 0) && (i < 2); i++) {
+        ret = v->updateFn(sha, shakeTestIn, 4u);
         seq = ctx->comm->seq;
-        ret =
-            v->clientHashFn(ctx, sha, shakeTestIn, 2u * v->blockSize, out, 0u);
+        if ((ret == 0) && (i == 0)) {
+            ret = v->clientHashFn(ctx, sha, shakeTestIn, 2u * v->blockSize, out,
+                                  0u);
+        }
+        else if (ret == 0) {
+            ret = v->clientFinalRequestFn(ctx, sha, 0u);
+            if (ret == 0) {
+                ret = v->clientFinalResponseFn(ctx, sha, out, 0u);
+            }
+        }
         if ((ret == 0) && (seq != ctx->comm->seq)) {
-            WH_ERROR_PRINT("%s direct zero-length final sent a request\n",
-                           v->name);
+            WH_ERROR_PRINT("%s zero-length final %d sent a request\n", v->name,
+                           i);
             ret = WH_ERROR_ABORTED;
         }
-    }
-    if (ret == 0) {
-        ret = v->updateFn(sha, shakeTestIn, 4u);
-    }
-    if (ret == 0) {
-        ret = v->finalFn(sha, again, sizeof(again));
-    }
-    if ((ret == 0) &&
-        ((out[0] != 0xA5) || (memcmp(again, expected, sizeof(again)) != 0))) {
-        WH_ERROR_PRINT("%s direct zero-length final did not reset\n", v->name);
-        ret = WH_ERROR_ABORTED;
+        if (ret == 0) {
+            ret = v->updateFn(sha, shakeTestIn, 4u);
+        }
+        if (ret == 0) {
+            ret = v->finalFn(sha, again, sizeof(again));
+        }
+        if ((ret == 0) && ((out[0] != 0xA5) ||
+                           (memcmp(again, expected, sizeof(again)) != 0))) {
+            WH_ERROR_PRINT("%s zero-length final %d did not reset\n", v->name,
+                           i);
+            ret = WH_ERROR_ABORTED;
+        }
     }
 
     v->freeFn(sha);
@@ -510,49 +520,30 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
 }
 
 #if defined(WOLFSSL_HASH_FLAGS) && !defined(WOLFSSL_NO_KECCAK256)
-/* Keccak mode runs on the server and must match software */
+/* The Keccak pad is for SHA3-256 only, so the server rejects it on SHAKE */
 static int _ShakeTestKeccakFlag(whClientContext* ctx, const shakeTestVariant* v)
 {
     wc_Shake sha[1];
-    uint8_t  dev[32];
-    uint8_t  sw[32];
-    uint16_t seq;
+    uint8_t  out[32];
     int      ret;
-    int      i;
 
-    for (i = 0; i < 2; i++) {
-        int      devId = (i == 0) ? WH_CLIENT_DEVID(ctx) : INVALID_DEVID;
-        uint8_t* out   = (i == 0) ? dev : sw;
-
-        ret = v->initFn(sha, NULL, devId);
-        if (ret == 0) {
-            ret = wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
-        }
-        if (ret == 0) {
-            ret = v->updateFn(sha, shakeTestIn, v->blockSize + 3u);
-        }
-        /* The update sends a block, so check only the final went out */
-        seq = ctx->comm->seq;
-        if (ret == 0) {
-            ret = v->finalFn(sha, out, sizeof(dev));
-        }
-        v->freeFn(sha);
-        if (ret != 0) {
-            WH_ERROR_PRINT("%s keccak-flag hash failed (devId %d): %d\n",
-                           v->name, devId, ret);
-            return ret;
-        }
-        if ((i == 0) && (seq == ctx->comm->seq)) {
-            WH_ERROR_PRINT("%s keccak-flag final not on the server\n", v->name);
-            return WH_ERROR_ABORTED;
-        }
+    ret = v->initFn(sha, NULL, WH_CLIENT_DEVID(ctx));
+    if (ret == 0) {
+        ret = wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
     }
-
-    if (memcmp(dev, sw, sizeof(dev)) != 0) {
-        WH_ERROR_PRINT("%s keccak-flag device and software differ\n", v->name);
-        return WH_ERROR_ABORTED;
+    /* The update sends a whole block, the final sends the tail */
+    if ((ret == 0) &&
+        ((v->updateFn(sha, shakeTestIn, v->blockSize + 3u) != BAD_FUNC_ARG) ||
+         (v->finalFn(sha, out, sizeof(out)) != BAD_FUNC_ARG))) {
+        ret = WH_ERROR_ABORTED;
     }
-    WH_TEST_PRINT("%s keccak flag SUCCESS\n", v->name);
+    v->freeFn(sha);
+
+    if (ret != 0) {
+        WH_ERROR_PRINT("%s keccak flag not rejected: %d\n", v->name, ret);
+        return ret;
+    }
+    WH_TEST_PRINT("%s keccak flag rejected SUCCESS\n", v->name);
     return WH_ERROR_OK;
 }
 #endif /* WOLFSSL_HASH_FLAGS && !WOLFSSL_NO_KECCAK256 */
@@ -584,7 +575,6 @@ static int _ShakeTestBadArgs(whClientContext* ctx, const shakeTestVariant* v)
         (v->clientUpdateRequestFn(ctx, sha, shakeTestIn, SHAKE_TEST_MAX_IN,
                                   &sent) != WH_ERROR_REQUEST_SIZE) ||
         (v->clientUpdateResponseFn(ctx, NULL) != WH_ERROR_BADARGS) ||
-        (v->clientFinalRequestFn(ctx, sha, 0) != WH_ERROR_BADARGS) ||
         (v->clientFinalRequestFn(ctx, sha, maxOut + 1u) != WH_ERROR_NOSPACE) ||
         (v->clientAbsorbFn(NULL, sha, buf, sizeof(buf)) != WH_ERROR_BADARGS) ||
         (v->clientAbsorbFn(ctx, NULL, buf, sizeof(buf)) != WH_ERROR_BADARGS) ||

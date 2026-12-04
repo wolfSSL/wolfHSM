@@ -58,6 +58,7 @@
 /* Port keys (WOLFHSM_CFG_PORTKEY) are tested in test-refactor */
 #ifndef WOLFHSM_CFG_NO_CRYPTO
 #define WOLFHSM_CFG_KEYWRAP
+#define WOLFHSM_CFG_KECCAK256
 #endif
 
 /* Test log-based NVM flash backend */
