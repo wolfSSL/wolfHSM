@@ -7793,24 +7793,23 @@ static int whTest_CryptoSha3OneshotBadArgs(whClientContext*         ctx,
     return 0;
 }
 
-/* Keccak-256 needs hash flags, and certifiable FIPS builds refuse it */
-#if defined(WOLFSSL_HASH_FLAGS) && !defined(WOLFSSL_NO_KECCAK256)
+/* Keccak-256 is opt-in, and certifiable FIPS builds refuse it */
+#if defined(WOLFHSM_CFG_KECCAK256) && !defined(WOLFSSL_NO_KECCAK256)
 #define WH_TEST_KECCAK256
-#endif /* WOLFSSL_HASH_FLAGS && !WOLFSSL_NO_KECCAK256 */
+#endif /* WOLFHSM_CFG_KECCAK256 && !WOLFSSL_NO_KECCAK256 */
 
 #if defined(WH_TEST_KECCAK256) && !defined(WOLFSSL_NOSHA3_256)
 /* A devId bound to the DMA-only callback, which has no non-DMA fallback */
 #define WH_TEST_SHA3_DMA_DEVID 0x57534433 /* "WSD3" */
 
-static const char whTest_Sha3KeccakIn[] = "wolfHSM SHA3 Keccak-mode vector";
-
-/* SHA3-256 of the vector, via a direct API fn or wolfCrypt if fn is NULL */
+/* SHA3-256 of several requests of input, via a direct API fn or wolfCrypt if
+ * fn is NULL */
 static int whTest_Sha3KeccakHash(whClientContext* ctx, int devId, word32 flags,
                                  int (*fn)(whClientContext*, wc_Sha3*,
                                            const uint8_t*, uint32_t, uint8_t*),
                                  uint8_t* out)
 {
-    const uint32_t inLen = (uint32_t)(sizeof(whTest_Sha3KeccakIn) - 1u);
+    const uint32_t inLen = WH_TEST_SHA3_BIGBUF_SZ - 1u;
     wc_Sha3        sha[1];
     int            ret;
 
@@ -7819,10 +7818,10 @@ static int whTest_Sha3KeccakHash(whClientContext* ctx, int devId, word32 flags,
         ret = wc_Sha3_SetFlags(sha, flags);
     }
     if ((ret == 0) && (fn != NULL)) {
-        ret = fn(ctx, sha, (const uint8_t*)whTest_Sha3KeccakIn, inLen, out);
+        ret = fn(ctx, sha, whTest_Sha3BigBuf, inLen, out);
     }
     else if (ret == 0) {
-        ret = wc_Sha3_256_Update(sha, (const byte*)whTest_Sha3KeccakIn, inLen);
+        ret = wc_Sha3_256_Update(sha, whTest_Sha3BigBuf, inLen);
         if (ret == 0) {
             ret = wc_Sha3_256_Final(sha, out);
         }
@@ -7859,6 +7858,8 @@ static int whTest_CryptoSha3Keccak(whClientContext* ctx, int devId)
     uint8_t keccakRef[WC_SHA3_256_DIGEST_SIZE];
     uint8_t sha3Ref[WC_SHA3_256_DIGEST_SIZE];
     int     ret;
+
+    whTest_Sha3FillBuf(whTest_Sha3BigBuf, WH_TEST_SHA3_BIGBUF_SZ);
 
     /* Software references, which must differ for the checks to mean much */
     ret = whTest_Sha3KeccakHash(ctx, INVALID_DEVID, WC_HASH_SHA3_KECCAK256,

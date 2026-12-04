@@ -9710,6 +9710,10 @@ static int _Sha3StateRequest(whClientContext* ctx, wc_Sha3* sha,
     if (ctx == NULL || sha == NULL) {
         return WH_ERROR_BADARGS;
     }
+    /* A final with no output is only a reset, done by the response */
+    if ((op == WH_MESSAGE_CRYPTO_SHA3_OP_FINAL) && (outSz == 0)) {
+        return WH_ERROR_OK;
+    }
     /* Only an absorb asks for no output */
     if ((op == WH_MESSAGE_CRYPTO_SHA3_OP_ABSORB) != (outSz == 0)) {
         return WH_ERROR_BADARGS;
@@ -9751,6 +9755,9 @@ static int _Sha3StateResponse(whClientContext* ctx, wc_Sha3* sha,
 
     if (ctx == NULL || sha == NULL) {
         return WH_ERROR_BADARGS;
+    }
+    if ((op == WH_MESSAGE_CRYPTO_SHA3_OP_FINAL) && (outSz == 0)) {
+        return v->initFn(sha, sha->heap, sha->devId);
     }
 
     ret = _Sha3RecvResponse(ctx, v, outSz, &res);
@@ -9843,10 +9850,6 @@ static int _Sha3Final(whClientContext* ctx, wc_Sha3* sha,
     uint8_t        last[WC_SHA3_128_BLOCK_SIZE];
     int            ret;
 
-    /* A final with no output is only a reset */
-    if (outSz == 0) {
-        return v->initFn(sha, sha->heap, sha->devId);
-    }
     if (outSz <= WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ) {
         return _Sha3StateOp(ctx, sha, v, WH_MESSAGE_CRYPTO_SHA3_OP_FINAL, out,
                             outSz);
