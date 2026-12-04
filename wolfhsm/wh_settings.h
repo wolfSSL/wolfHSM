@@ -462,8 +462,8 @@
 #define WOLFHSM_CFG_SERVER_IMG_MGR_MAX_SIG_SIZE 512
 #endif
 
-/*  WOLFHSM_CFG_CUSTOMCB_LEN - Maximum size of a customcb message.
- *      Default: 256 */
+/*  WOLFHSM_CFG_CUSTOMCB_LEN - Maximum size of a customcb message. The reply
+ *  (this plus a 16-byte header) must fit in WOLFHSM_CFG_COMM_DATA_LEN */
 #ifndef WOLFHSM_CFG_CUSTOMCB_LEN
 #define WOLFHSM_CFG_CUSTOMCB_LEN 256
 #endif

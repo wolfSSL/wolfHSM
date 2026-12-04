@@ -128,18 +128,103 @@ static int _customServerCb(whServerContext*                 server,
 
     return req->id;
 }
+
+/* Reply type and fill byte used by _customServerOwnTypeCb */
+#define TEST_CUSTOMCB_REPLY_TYPE \
+    (WH_MESSAGE_CUSTOM_CB_TYPE_USER_DEFINED_START + 1)
+#define TEST_CUSTOMCB_REPLY_BYTE ((uint8_t)0x5A)
+
+/* Dummy callback that replies with its own type and a full data buffer */
+static int _customServerOwnTypeCb(whServerContext*                 server,
+                                  const whMessageCustomCb_Request* req,
+                                  whMessageCustomCb_Response*      resp)
+{
+    (void)server;
+    (void)req;
+
+    resp->type = TEST_CUSTOMCB_REPLY_TYPE;
+    memset(resp->data.buffer.data, TEST_CUSTOMCB_REPLY_BYTE,
+           sizeof(resp->data.buffer.data));
+
+    return 0;
+}
+
+/* Dummy callback that returns an error and also writes resp->err, which
+ * wolfHSM replaces */
+static int _customServerErrCb(whServerContext*                 server,
+                              const whMessageCustomCb_Request* req,
+                              whMessageCustomCb_Response*      resp)
+{
+    (void)server;
+    (void)req;
+
+    resp->err = WH_ERROR_ACCESS;
+    return WH_ERROR_BADARGS;
+}
 #endif /* WOLFHSM_CFG_ENABLE_SERVER */
 
 #if defined(WOLFHSM_CFG_ENABLE_CLIENT) && defined(WOLFHSM_CFG_ENABLE_SERVER)
+/* The loopback pair cannot show a client of the other byte order, so translate
+ * a reply directly, as the server does for such a client */
+static int _testCustomCbReplyByteOrder(void)
+{
+    whMessageCustomCb_Response src;
+    whMessageCustomCb_Response dst;
+
+    memset(&src, 0, sizeof(src));
+    memset(&dst, 0, sizeof(dst));
+    src.type                   = WH_MESSAGE_CUSTOM_CB_TYPE_DMA32;
+    src.data.dma32.client_addr = 0x01020304u;
+    src.data.dma32.client_sz   = 0x05060708u;
+    src.data.dma32.server_addr = 0x090a0b0cu;
+    src.data.dma32.server_sz   = 0x0d0e0f10u;
+
+    /* Same byte order: the reply is unchanged */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_NATIVE, &src, &dst));
+    WH_TEST_ASSERT_RETURN(memcmp(&dst, &src, sizeof(src)) == 0);
+
+    /* Other byte order: every DMA field swaps */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_SWAP, &src, &dst));
+    WH_TEST_ASSERT_RETURN(dst.type == 0x01000000u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.client_addr == 0x04030201u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.client_sz == 0x08070605u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.server_addr == 0x0c0b0a09u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma32.server_sz == 0x100f0e0du);
+
+    memset(&src, 0, sizeof(src));
+    memset(&dst, 0, sizeof(dst));
+    src.type                   = WH_MESSAGE_CUSTOM_CB_TYPE_DMA64;
+    src.data.dma64.client_addr = 0x0102030405060708ull;
+    src.data.dma64.client_sz   = 0x1112131415161718ull;
+    src.data.dma64.server_addr = 0x2122232425262728ull;
+    src.data.dma64.server_sz   = 0x3132333435363738ull;
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_SWAP, &src, &dst));
+    WH_TEST_ASSERT_RETURN(dst.type == 0x02000000u);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.client_addr == 0x0807060504030201ull);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.client_sz == 0x1817161514131211ull);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.server_addr == 0x2827262524232221ull);
+    WH_TEST_ASSERT_RETURN(dst.data.dma64.server_sz == 0x3837363534333231ull);
+
+    /* Translating in place gives the same result */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_MessageCustomCb_TranslateResponse(WH_COMM_MAGIC_SWAP, &src, &src));
+    WH_TEST_ASSERT_RETURN(memcmp(&src, &dst, sizeof(src)) == 0);
+
+    return WH_ERROR_OK;
+}
+
 /* Helper function to test client server callbacks. Client and server must be
  * already initialized */
 static int _testCallbacks(whServerContext* server, whClientContext* client)
 {
     size_t                     counter;
-    whMessageCustomCb_Request  req     = {0};
-    whMessageCustomCb_Response resp    = {0};
-    uint16_t                   outId   = 0;
-    int                        respErr = 0;
+    whMessageCustomCb_Request  req   = {0};
+    whMessageCustomCb_Response resp  = {0};
+    uint16_t                   outId = 0;
+    int                        rc    = 0;
 
     const char input[] = "The answer to the ultimate question of life, the "
                          "universe and everything is 42";
@@ -152,10 +237,9 @@ static int _testCallbacks(whServerContext* server, whClientContext* client)
         WH_TEST_RETURN_ON_FAIL(
             wh_Client_CustomCheckRegisteredRequest(client, req.id));
         WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
-        WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbCheckRegisteredResponse(
-            client, &outId, &respErr));
+        rc = wh_Client_CustomCbCheckRegisteredResponse(client, &outId);
+        WH_TEST_ASSERT_RETURN(rc == WH_ERROR_NOHANDLER);
         WH_TEST_ASSERT_RETURN(outId == req.id);
-        WH_TEST_ASSERT_RETURN(respErr == WH_ERROR_NOHANDLER);
 
         /* Test that calling an unregistered callback returns error */
         WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbRequest(client, &req));
@@ -171,10 +255,9 @@ static int _testCallbacks(whServerContext* server, whClientContext* client)
         WH_TEST_RETURN_ON_FAIL(
             wh_Client_CustomCheckRegisteredRequest(client, req.id));
         WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
-        WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbCheckRegisteredResponse(
-            client, &outId, &respErr));
+        WH_TEST_RETURN_ON_FAIL(
+            wh_Client_CustomCbCheckRegisteredResponse(client, &outId));
         WH_TEST_ASSERT_RETURN(outId == req.id);
-        WH_TEST_ASSERT_RETURN(respErr == WH_ERROR_OK);
 
         /* prepare the rest of the request */
         if (sizeof(uintptr_t) == sizeof(uint64_t)) {
@@ -201,10 +284,118 @@ static int _testCallbacks(whServerContext* server, whClientContext* client)
         WH_TEST_ASSERT_RETURN(resp.rc == (int32_t)counter);
         WH_TEST_ASSERT_RETURN(0 == memcmp(output, input, sizeof(input)));
 
+        /* The reply type and the size the callback wrote must come back */
+        WH_TEST_ASSERT_RETURN(resp.type == req.type);
+        if (req.type == WH_MESSAGE_CUSTOM_CB_TYPE_DMA64) {
+            WH_TEST_ASSERT_RETURN(resp.data.dma64.client_sz == sizeof(input));
+        }
+        else {
+            WH_TEST_ASSERT_RETURN(resp.data.dma32.client_sz == sizeof(input));
+        }
+
         memset(output, 0, sizeof(output));
         memset(&req, 0, sizeof(req));
         memset(&resp, 0, sizeof(resp));
     }
+
+    /* A callback can reply with a type other than the request type */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Server_RegisterCustomCb(server, 0, _customServerOwnTypeCb));
+    req.id   = 0;
+    req.type = WH_MESSAGE_CUSTOM_CB_TYPE_DMA32;
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbRequest(client, &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_OK);
+    WH_TEST_ASSERT_RETURN(resp.type == TEST_CUSTOMCB_REPLY_TYPE);
+    for (counter = 0; counter < sizeof(resp.data.buffer.data); counter++) {
+        WH_TEST_ASSERT_RETURN(resp.data.buffer.data[counter] ==
+                              TEST_CUSTOMCB_REPLY_BYTE);
+    }
+
+    /* The callback's error reaches the client in rc. err is set only by
+     * wolfHSM */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Server_RegisterCustomCb(server, 0, _customServerErrCb));
+    memset(&req, 0, sizeof(req));
+    req.id   = 0;
+    req.type = WH_MESSAGE_CUSTOM_CB_TYPE_USER_DEFINED_START;
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbRequest(client, &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_OK);
+    WH_TEST_ASSERT_RETURN(resp.rc == WH_ERROR_BADARGS);
+
+    /* An ID past the end of the callback table is reported like an ID with no
+     * callback */
+    req.id = WOLFHSM_CFG_SERVER_CUSTOMCB_COUNT;
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Client_CustomCheckRegisteredRequest(client, req.id));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    rc = wh_Client_CustomCbCheckRegisteredResponse(client, &outId);
+    WH_TEST_ASSERT_RETURN(rc == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(outId == req.id);
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbRequest(client, &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(resp.id == req.id);
+
+    /* The message header holds only the low 8 bits of the ID. An ID that
+     * matches a registered slot only in those bits, or a request whose ID
+     * differs from its header, must not run a callback. */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Server_RegisterCustomCb(server, 0, _customServerErrCb));
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Server_RegisterCustomCb(server, 1, _customServerErrCb));
+    memset(&req, 0, sizeof(req));
+    req.id   = 256; /* same low 8 bits as 0 */
+    req.type = WH_MESSAGE_CUSTOM_CB_TYPE_USER_DEFINED_START;
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Client_CustomCheckRegisteredRequest(client, req.id));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    rc = wh_Client_CustomCbCheckRegisteredResponse(client, &outId);
+    WH_TEST_ASSERT_RETURN(rc == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(outId == req.id);
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbRequest(client, &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(resp.rc == 0);
+    WH_TEST_ASSERT_RETURN(resp.id == req.id);
+    /* ID 1 sent with header action 0 */
+    req.id = 1;
+    WH_TEST_RETURN_ON_FAIL(wh_Client_SendRequest(
+        client, WH_MESSAGE_GROUP_CUSTOM, 0, (uint16_t)sizeof(req), &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_NOHANDLER);
+    WH_TEST_ASSERT_RETURN(resp.rc == 0);
+
+    /* A request of the wrong size gets an error reply and the callback does
+     * not run. A normal call first leaves non-zero bytes in the server buffer,
+     * which must not come back in the reply */
+    WH_TEST_RETURN_ON_FAIL(
+        wh_Server_RegisterCustomCb(server, 0, _customServerOwnTypeCb));
+    req.id = 0;
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbRequest(client, &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.data.buffer.data[0] == TEST_CUSTOMCB_REPLY_BYTE);
+    /* Send only the ID and type */
+    WH_TEST_RETURN_ON_FAIL(wh_Client_SendRequest(
+        client, WH_MESSAGE_GROUP_CUSTOM, 0,
+        (uint16_t)(sizeof(req.id) + sizeof(req.type)), &req));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(wh_Client_CustomCbResponse(client, &resp));
+    WH_TEST_ASSERT_RETURN(resp.err == WH_ERROR_ABORTED);
+    WH_TEST_ASSERT_RETURN(resp.id == 0);
+    WH_TEST_ASSERT_RETURN(resp.rc == 0);
+    for (counter = 0; counter < sizeof(resp.data.buffer.data); counter++) {
+        WH_TEST_ASSERT_RETURN(resp.data.buffer.data[counter] == 0);
+    }
+
+    WH_TEST_RETURN_ON_FAIL(_testCustomCbReplyByteOrder());
 
     return WH_ERROR_OK;
 }

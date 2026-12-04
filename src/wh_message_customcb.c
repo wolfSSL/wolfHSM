@@ -86,9 +86,15 @@ int wh_MessageCustomCb_TranslateResponse(uint16_t magic,
                                          const whMessageCustomCb_Response* src,
                                          whMessageCustomCb_Response*       dst)
 {
+    uint32_t hostType;
+
     if ((src == NULL) || (dst == NULL)) {
         return WH_ERROR_BADARGS;
     }
+
+    /* Read type before dst is written, in case both point to the same buffer */
+    hostType = src->type;
+
     WH_T32(magic, dst, src, rc);
     WH_T32(magic, dst, src, err);
 
@@ -96,7 +102,7 @@ int wh_MessageCustomCb_TranslateResponse(uint16_t magic,
      * Probably still should...*/
     WH_T32(magic, dst, src, id);
     WH_T32(magic, dst, src, type);
-    _translateCustomData(magic, dst->type, &src->data, &dst->data);
+    _translateCustomData(magic, hostType, &src->data, &dst->data);
 
     return WH_ERROR_OK;
 }
