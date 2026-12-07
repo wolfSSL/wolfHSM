@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024 wolfSSL Inc.
+ * Copyright (C) 2026 wolfSSL Inc.
  *
  * This file is part of wolfHSM.
  *
@@ -162,6 +162,14 @@
     !defined(WOLFHSM_CFG_TEST_NO_SHAKE256)
 #define WOLFSSL_HAVE_MLDSA
 #define WOLFSSL_HAVE_MLKEM
+#endif
+
+/* SLH-DSA: only 128s fits in the default WOLFHSM_CFG_COMM_DATA_LEN */
+#ifndef WOLFHSM_CFG_TEST_NO_SHAKE256
+#define WOLFSSL_HAVE_SLHDSA
+#define WOLFSSL_SLHDSA_PARAM_NO_128F
+#define WOLFSSL_SLHDSA_PARAM_NO_192
+#define WOLFSSL_SLHDSA_PARAM_NO_256
 #endif
 
 /* LMS / HSS Options (RFC 8554, NIST SP 800-208) */
