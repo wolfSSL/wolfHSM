@@ -59,6 +59,11 @@
  *  configured devId and the affinity request header field is ignored.
  *      Default: Not defined
  *
+ *  WOLFHSM_CFG_KECCAK256 - If defined, the server hashes SHA3-256 contexts
+ *  set to Keccak-256 (WC_HASH_SHA3_KECCAK256). Keccak-256 is not a FIPS 202
+ *  function, and has no effect when wolfCrypt defines WOLFSSL_NO_KECCAK256
+ *      Default: Not defined
+ *
  *  WOLFHSM_CFG_KEYWRAP - If defined, include the key wrap functionality
  *      Default: Not defined
  *
