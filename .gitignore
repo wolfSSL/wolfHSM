@@ -11,6 +11,13 @@ tools/testcertgen/*.der
 compile_commands.json
 **/.cache
 
+# The SBOM engine is not part of this repository.
+tools/sbom/
+wolfhsm-*.cdx.json
+wolfhsm-*.spdx.json
+wolfhsm-*.spdx
+.wolfhsm-sbom-options.h
+
 # Static analysis
 tools/static-analysis/reports/
 *.xml

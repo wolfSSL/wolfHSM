@@ -20,6 +20,15 @@ PKCS11 and AUTOSAR SHE.
 For a technical overview of wolfHSM and instructions on using wolfHSM in your application,
 please refer to the following resources.
 
+## SBOM
+
+The public POSIX builds can write a CycloneDX file and an SPDX file. The
+generator is not in this repository. See [docs/SBOM.md](docs/SBOM.md).
+
+```
+make sbom
+```
+
 ## Resources
 
 - [wolfHSM Manual](https://www.wolfssl.com/documentation/manuals/wolfhsm/index.html)

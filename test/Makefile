@@ -436,7 +436,11 @@ clean:
 			$(BUILD_DIR)/*.sym \
 			$(BUILD_DIR)/*.disasm \
 			$(BUILD_DIR)/*.gcda \
-			$(BUILD_DIR)/*.gcno
+			$(BUILD_DIR)/*.gcno \
+			wolfhsm-*.cdx.json \
+			wolfhsm-*.spdx.json \
+			wolfhsm-*.spdx \
+			.wolfhsm-sbom-options.h
 
 # Rebuild if sources or flags changed before running
 run: build_app
@@ -496,6 +500,9 @@ coverage-json:
 		--filter '\.\./src/.*' \
 		--filter '\.\./wolfhsm/.*' \
 		--json $(OUT)
+
+# SBOM. The engine is outside this tree. See docs/SBOM.md.
+include $(WOLFHSM_DIR)/mk/sbom.mk
 
 # Prevent make from trying to build these as targets
 %:

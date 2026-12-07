@@ -349,6 +349,8 @@ clean:
 	@echo "Cleaning build files"
 	@rm -rf $(BUILD_DIR)
 	@rm -f test-suite.log
+	@rm -f wolfhsm-*.cdx.json wolfhsm-*.spdx.json wolfhsm-*.spdx \
+		.wolfhsm-sbom-options.h
 
 # Coverage target: build with coverage, run tests, and generate report
 coverage:
@@ -417,6 +419,8 @@ check run: build_app
 	        echo "test run exited $$rc (see test-suite.log for full output)"; \
 	    fi; \
 	    exit $$rc
+
+include $(WOLFHSM_DIR)/mk/sbom.mk
 
 # Prevent make from trying to build these as targets
 %:
