@@ -443,6 +443,10 @@ int wh_Crypto_SlhDsaDeserializeKeyDer(const uint8_t* buffer, uint16_t size,
         return WH_ERROR_BADARGS;
     }
 
+    if (size == wc_SlhDsaKey_PublicSize(key)) {
+        return WH_ERROR_BADARGS;
+    }
+
 #ifndef WOLFSSL_SLHDSA_VERIFY_ONLY
     /* Try private key first, if that fails try public key */
     ret = wc_SlhDsaKey_PrivateKeyDecode(buffer, &idx, key, size);

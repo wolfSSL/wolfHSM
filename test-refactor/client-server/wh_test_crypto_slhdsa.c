@@ -44,6 +44,7 @@
 #include "wolfhsm/wh_client.h"
 #include "wolfhsm/wh_client_crypto.h"
 #include "wolfhsm/wh_client_cryptocb.h"
+#include "wolfhsm/wh_crypto.h"
 
 #include "wh_test_common.h"
 #include "wh_test_list.h"
@@ -2925,6 +2926,45 @@ done:
 #endif /* 192S || 256S */
 #endif /* WH_TEST_SLHDSA_COMM_PARAM */
 
+/* Raw key bytes of public key size must not export as an SLH-DSA public key */
+static int _whTest_CryptoSlhDsaRawKeyExportPublic(whClientContext* ctx)
+{
+    int      ret;
+    whKeyId  keyId = WH_KEYID_ERASED;
+    uint8_t  secret[WC_SLHDSA_MAX_PUB_LEN];
+    uint8_t  out[WH_CRYPTO_SLHDSA_MAX_KEY_DER_SIZE];
+    uint16_t outSz = (uint16_t)sizeof(out);
+    int      secretSz;
+
+    secretSz = wc_SlhDsaKey_PublicSizeFromParam(WC_SLHDSA_DEFAULT_PARAM);
+    if ((secretSz <= 0) || (secretSz > (int)sizeof(secret))) {
+        WH_ERROR_PRINT("Bad SLH-DSA public key size: %d\n", secretSz);
+        return WH_TEST_FAIL;
+    }
+    memset(secret, 0xA5, sizeof(secret));
+
+    ret = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_NONEXPORTABLE, NULL, 0, secret,
+                             (uint16_t)secretSz, &keyId);
+    if (ret != 0) {
+        WH_ERROR_PRINT("Failed to cache a raw key: %d\n", ret);
+        return ret;
+    }
+
+    ret = wh_Client_KeyExportPublic(ctx, keyId, WH_KEY_ALGO_SLHDSA, NULL, 0,
+                                    out, &outSz);
+    if (ret == WH_ERROR_BADARGS) {
+        ret = 0;
+        WH_TEST_PRINT("SLH-DSA RAW KEY EXPORT PUBLIC REFUSED SUCCESS\n");
+    }
+    else {
+        WH_ERROR_PRINT("Raw key export as SLH-DSA public returned %d\n", ret);
+        ret = WH_TEST_FAIL;
+    }
+
+    (void)wh_Client_KeyEvict(ctx, keyId);
+    return ret;
+}
+
 #ifdef WOLFSSL_HAVE_MLDSA
 /* Seeded keygen for ML-DSA must be declined, not run as a random keygen */
 static int _whTest_CryptoMlDsaSeedKeyGenDeclined(whClientContext* ctx)
@@ -3018,6 +3058,8 @@ int whTest_Crypto_SlhDsa(whClientContext* ctx)
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaDmaCachedKey(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaDmaCacheKeyRollback(ctx));
 #endif /* WH_TEST_SLHDSA_DMA_PARAM && WOLFHSM_CFG_DMA */
+
+    WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaRawKeyExportPublic(ctx));
 
 #ifdef WOLFSSL_HAVE_MLDSA
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaSeedKeyGenDeclined(ctx));

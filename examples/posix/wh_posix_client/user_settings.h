@@ -53,10 +53,6 @@
 #define WOLFSSL_SLHDSA_PARAM_NO_192
 #define WOLFSSL_SLHDSA_PARAM_NO_256
 
-#ifdef WOLFHSM_CFG_SLHDSA_CB_ONLY
-#define WOLF_CRYPTO_CB_ONLY_SLHDSA
-#endif /* WOLFHSM_CFG_SLHDSA_CB_ONLY */
-
 /* wolfCrypt benchmark settings */
 #define NO_MAIN_DRIVER
 #define BENCH_EMBEDDED
