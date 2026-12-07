@@ -500,7 +500,6 @@ coverage-json:
 		--json $(OUT)
 
 # SBOM. The engine is outside this tree. See docs/SBOM.md.
-WOLFHSM_SBOM_APP_NAME := wolfhsm-test
 include $(WOLFHSM_DIR)/mk/sbom.mk
 
 # Prevent make from trying to build these as targets

@@ -171,8 +171,6 @@ clean-test:
 	$(MAKE) -C test clean
 
 WOLFHSM_SBOM_CFLAGS := $(CFLAGS) $(CFLAGS_EXTRA)
-WOLFHSM_SBOM_APP_NAME := wolfhsm-nvmtool
-WOLFHSM_SBOM_APP_SRCS := $(CURDIR)/whnvmtool.c
 include $(WOLFHSM_DIR)/mk/sbom.mk
 
 # PHONY targets

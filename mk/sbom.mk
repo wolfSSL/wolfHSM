@@ -1,13 +1,10 @@
-# POSIX SBOM for wolfHSM. The public POSIX Makefiles include this file.
-# The engine is not in this tree. See docs/SBOM.md.
+# POSIX SBOM for the wolfHSM library. The public POSIX Makefiles
+# include this file. The engine is not in this tree. See docs/SBOM.md.
 #
-# Set WOLFHSM_SBOM_APP_NAME to also record this program as sbom-app.
-# Set WOLFHSM_SBOM_APP_SRCS to name those sources. Otherwise SRC_C is
-# used, without the wolfHSM library, the POSIX port, and wolfSSL.
 # Set WOLFHSM_SBOM_CFLAGS to replace $(CFLAGS) $(DEF) $(INC).
 # NOCRYPTO=1 records no wolfSSL dependency.
 
-ifeq ($(filter sbom sbom-app,$(MAKECMDGOALS)),)
+ifeq ($(filter sbom,$(MAKECMDGOALS)),)
 
 else
 
@@ -62,8 +59,8 @@ _WH_SBOM_SETTINGS := $(SBOM_ROOT)/wolfhsm/wh_settings.h
 # WOLFSSL_LIB=1 does not define WOLFSSL_USER_SETTINGS. The engine
 # adds that macro on a --cflags capture, and wh_settings.h would
 # then read user_settings.h. Expand the build flags here instead.
-# Keep -D and -I only. Other flags write dep files or select
-# the target compiler.
+# Keep -D and -I, including a split value and -isystem. Other
+# flags write dep files or select the target compiler.
 ifeq ($(WOLFSSL_LIB),1)
 _WH_SBOM_OPTIONS := $(CURDIR)/.wolfhsm-sbom-options.h
 SBOM_PREREQS += $(_WH_SBOM_OPTIONS)
@@ -72,10 +69,14 @@ SBOM_CFLAGS :=
 SBOM_SETTINGS_H :=
 .PHONY: $(_WH_SBOM_OPTIONS)
 $(_WH_SBOM_OPTIONS):
-	set -e; flags=; \
-	for t in $(_WH_SBOM_CFLAGS); do \
+	set -e; set -- $(_WH_SBOM_CFLAGS); flags=; \
+	while [ $$# -gt 0 ]; do \
+	  t=$$1; shift; \
 	  case $$t in \
-	    -D*|-I*) flags="$$flags $$t" ;; \
+	    -I|-D|-isystem) \
+	      test $$# -gt 0 || exit 1; \
+	      flags="$$flags $$t $$1"; shift ;; \
+	    -I*|-D*|-isystem*) flags="$$flags $$t" ;; \
 	  esac; \
 	done; \
 	$(HOSTCC) -dM -E $$flags \
@@ -102,40 +103,20 @@ SBOM_DEP_WOLFSSL := no
 else
 SBOM_DEP_WOLFSSL := yes
 SBOM_DEP_WOLFCRYPT := yes
+ifeq ($(SBOM_WOLFSSL_VERSION),)
+ifeq ($(wildcard $(abspath $(WOLFSSL_DIR))/wolfssl/version.h),)
+$(error wolfhsm: WOLFSSL_DIR has no wolfssl/version.h. See docs/SBOM.md)
 endif
-
-ifneq ($(WOLFHSM_SBOM_APP_NAME),)
-ifeq ($(WOLFHSM_SBOM_APP_SRCS),)
-_WH_SBOM_DROP := $(abspath $(WOLFHSM_DIR)/src)/%
-_WH_SBOM_DROP += $(_WH_SBOM_PORT)/%
-ifneq ($(WOLFSSL_DIR),)
-_WH_SBOM_DROP += $(abspath $(WOLFSSL_DIR))/%
 endif
-WOLFHSM_SBOM_APP_SRCS := $(filter-out $(_WH_SBOM_DROP), \
-  $(abspath $(SRC_C)))
-endif
-SBOM_APP_NAME := $(WOLFHSM_SBOM_APP_NAME)
-SBOM_APP_ROOT := $(SBOM_ROOT)
-SBOM_APP_LICENSE_FILE := $(SBOM_LICENSE_FILE)
-SBOM_APP_LICENSE_OVERRIDE := $(SBOM_LICENSE_OVERRIDE)
-SBOM_APP_COPYRIGHT_START := $(SBOM_COPYRIGHT_START)
-SBOM_APP_VERSION := $(SBOM_VERSION)
-SBOM_APP_CFLAGS := $(SBOM_CFLAGS)
-SBOM_APP_SETTINGS_H := $(SBOM_SETTINGS_H)
-SBOM_APP_OPTIONS_H := $(SBOM_OPTIONS_H)
-SBOM_APP_PREREQS := $(SBOM_PREREQS)
-SBOM_APP_INCLUDE_DIRS := $(SBOM_INCLUDE_DIRS)
-SBOM_APP_MACRO_PREFIX := $(SBOM_MACRO_PREFIX)
-SBOM_APP_DEP_WOLFSSL := $(SBOM_DEP_WOLFSSL)
-SBOM_APP_DEP_WOLFCRYPT := $(SBOM_DEP_WOLFCRYPT)
-SBOM_APP_COMPONENT_TYPE := application
-SBOM_APP_SRCS := $(abspath $(WOLFHSM_SBOM_APP_SRCS))
 endif
 
 include $(_WH_SBOM_MK)
 
-ifneq ($(WOLFHSM_SBOM_APP_NAME),)
-$(eval $(call wolfssl_compliance_tooling_sbom_rule,sbom-app,SBOM_APP_))
 endif
 
-endif
+# There is no SBOM for a test program, a benchmark, or an example.
+sbom-app:
+	@echo "wolfhsm: make sbom records the library. See docs/SBOM.md" >&2
+	@exit 1
+
+.PHONY: sbom-app

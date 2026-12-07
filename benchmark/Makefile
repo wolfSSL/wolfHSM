@@ -240,7 +240,6 @@ clean:
 			wolfhsm-*.spdx \
 			.wolfhsm-sbom-options.h
 
-WOLFHSM_SBOM_APP_NAME := wolfhsm-benchmark
 include $(WOLFHSM_DIR)/mk/sbom.mk
 
 # No prereq's here to stop from rebuilding with different options

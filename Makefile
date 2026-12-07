@@ -57,7 +57,6 @@ clean:
 	make -C tools clean
 	make -C examples clean
 
-# Library SBOM and test-program SBOM. The engine is external.
+# Library SBOM. The engine is external.
 sbom:
 	$(MAKE) -C test sbom
-	$(MAKE) -C test sbom-app

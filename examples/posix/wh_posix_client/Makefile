@@ -239,5 +239,4 @@ clean:
 			wolfhsm-*.spdx \
 			.wolfhsm-sbom-options.h
 
-WOLFHSM_SBOM_APP_NAME := wolfhsm-posix-client
 include $(WOLFHSM_DIR)/mk/sbom.mk
