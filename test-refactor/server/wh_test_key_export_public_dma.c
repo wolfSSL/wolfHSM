@@ -186,6 +186,52 @@ static int _whTest_ExportPublicDmaCbFails(whServerContext* server,
     return 0;
 }
 
+#ifdef WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY
+static int _clientWriteCount;
+
+static int _CountingCopyCb(whServerContext* server, uintptr_t clientAddr,
+                           uintptr_t serverPtr, size_t len,
+                           whServerDmaCopyOper oper, whServerDmaFlags flags)
+{
+    (void)server;
+    (void)flags;
+
+    if (oper == WH_DMA_COPY_OPER_CLIENT_WRITE) {
+        _clientWriteCount++;
+        memcpy((void*)clientAddr, (void*)serverPtr, len);
+    }
+    else {
+        memcpy((void*)serverPtr, (void*)clientAddr, len);
+    }
+    return WH_ERROR_OK;
+}
+
+/* A copy callback keeps the export in the comm buffer even for a large
+ * client buffer, and the DER reaches the client through the callback. */
+static int _whTest_ExportPublicDmaCustomCopy(whServerContext* server,
+                                             const uint8_t*   pubDer,
+                                             word32           pubDerSz)
+{
+    whMessageKeystore_ExportPublicDmaResponse resp;
+    int                                       ret;
+
+    memset(_clientBuf, 0, sizeof(_clientBuf));
+    _clientWriteCount = 0;
+    ret               = wh_Server_DmaRegisterMemCopyCb(server, _CountingCopyCb);
+    if (ret == 0) {
+        ret = _ExportPublicDma(server, (uintptr_t)_clientBuf,
+                               sizeof(_clientBuf), &resp);
+    }
+    (void)wh_Server_DmaRegisterMemCopyCb(server, NULL);
+
+    WH_TEST_RETURN_ON_FAIL(ret);
+    WH_TEST_ASSERT_RETURN(_clientWriteCount == 1);
+    WH_TEST_ASSERT_RETURN(resp.len == pubDerSz);
+    WH_TEST_ASSERT_RETURN(memcmp(_clientBuf, pubDer, pubDerSz) == 0);
+    return 0;
+}
+#endif /* WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY */
+
 int whTest_KeyExportPublicDma(whServerContext* server)
 {
     uint8_t                         pubDer[WH_TEST_PUB_DER_MAX];
@@ -225,6 +271,11 @@ int whTest_KeyExportPublicDma(whServerContext* server)
         ret = _whTest_ExportPublicDmaCbFails(server,
                                              WH_DMA_OPER_CLIENT_WRITE_POST);
     }
+#ifdef WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY
+    if (ret == 0) {
+        ret = _whTest_ExportPublicDmaCustomCopy(server, pubDer, pubDerSz);
+    }
+#endif
 
     (void)wh_Server_KeystoreEvictKey(server, _ServerKeyId(server));
     (void)wh_Server_DmaRegisterCb(server, savedCb);

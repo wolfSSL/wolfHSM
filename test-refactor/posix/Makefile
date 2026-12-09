@@ -131,6 +131,14 @@ ifeq ($(DMA_ALIGNED_PADDED_OUTPUT),1)
     DEF += -DWOLFHSM_CFG_DMA_REQUIRE_ALIGNED_PADDED_OUTPUT
 endif
 
+# Custom DMA client copy callback support (requires DMA=1)
+ifeq ($(DMA_CUSTOM_COPY),1)
+    ifneq ($(DMA),1)
+        $(error "DMA_CUSTOM_COPY=1 requires DMA=1 to be set")
+    endif
+    DEF += -DWOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY
+endif
+
 # Abort on DMA output buffers that are not aligned and padded (requires
 # DMA_ALIGNED_PADDED_OUTPUT=1; padding is only checked with ASAN=1). The large
 # alignment keeps a buffer missing WH_DMA_ALIGNED from being aligned by luck.
