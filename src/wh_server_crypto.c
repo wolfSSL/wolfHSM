@@ -8215,9 +8215,9 @@ static int _HandleMlDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                              * DMA buffer so it gets the pubkey without a
                              * separate ExportPublicKey call. A freshly
                              * generated key must serialize, so treat a failure
-                             * as fatal: evict the just-committed key and
-                             * propagate the error rather than returning a keyId
-                             * with no public key. */
+                             * as fatal: evict the new key and propagate the
+                             * error rather than returning a keyId with no
+                             * public key. */
                             if (ret == 0) {
                                 int rc = wh_Server_DmaProcessClientAddress(
                                     ctx, req.key.addr, &clientOutAddr,
@@ -9161,8 +9161,8 @@ static int _HandleMlKemKeyGenDma(whServerContext* ctx, uint16_t magic,
                          * buffer so it gets the pubkey without a separate
                          * ExportPublicKey call. A freshly generated key must
                          * serialize, so treat a failure as fatal: evict the
-                         * just-committed key and propagate the error rather
-                         * than returning a keyId with no public key. */
+                         * new key and propagate the error rather than
+                         * returning a keyId with no public key. */
                         if (ret == WH_ERROR_OK) {
                             word32 pubSize = 0;
                             if ((wc_MlKemKey_PublicKeySize(key, &pubSize) !=
