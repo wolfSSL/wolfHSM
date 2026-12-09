@@ -235,6 +235,8 @@ static int _HandleMlKemDecapsDma(whServerContext* ctx, uint16_t magic,
 #endif /* WOLFHSM_CFG_DMA */
 #endif /* WOLFSSL_HAVE_MLKEM */
 
+/* Evict a key at the client's request, under the NVM lock. A key whose flags
+ * forbid evict stays cached. */
 static void _CryptoEvictKeyLocked(whServerContext* ctx, whKeyId keyId)
 {
     int ret;
@@ -245,7 +247,7 @@ static void _CryptoEvictKeyLocked(whServerContext* ctx, whKeyId keyId)
 
     ret = WH_SERVER_NVM_LOCK(ctx);
     if (ret == WH_ERROR_OK) {
-        (void)wh_Server_KeystoreEvictKey(ctx, keyId);
+        (void)wh_Server_KeystoreEvictKeyChecked(ctx, keyId);
         (void)WH_SERVER_NVM_UNLOCK(ctx);
     } /* WH_SERVER_NVM_LOCK() */
 }
@@ -1991,7 +1993,7 @@ static int _HandleEccMakePub(whServerContext* ctx, uint16_t magic, int devId,
 
     if (evict != 0) {
         /* User requested to evict from cache, even if the call failed */
-        (void)wh_Server_KeystoreEvictKey(ctx, key_id);
+        _CryptoEvictKeyLocked(ctx, key_id);
     }
     if (ret == 0) {
         res.pubSz = pub_size;
@@ -2087,7 +2089,7 @@ static int _HandleEccCheckPubKey(whServerContext* ctx, uint16_t magic,
 
     if (evict != 0) {
         /* User requested to evict from cache, even if the call failed */
-        (void)wh_Server_KeystoreEvictKey(ctx, key_id);
+        _CryptoEvictKeyLocked(ctx, key_id);
     }
     /* The validation verdict itself travels in the response header rc, which
      * is what wolfCrypt's crypto callback contract expects. */
@@ -8189,9 +8191,8 @@ static int _HandleMlDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                         whKeyId keyId = wh_KeyId_TranslateFromClient(
                             WH_KEYTYPE_CRYPTO, ctx->comm->client_id, req.keyId);
 
-                        /* Hold the NVM lock so id allocation and cache import
-                         * are atomic with respect to other server contexts
-                         * under THREADSAFE. */
+                        /* Hold the NVM lock until the public key is sent, so id
+                         * allocation, import and any cleanup are atomic */
                         ret = WH_SERVER_NVM_LOCK(ctx);
                         if (ret == WH_ERROR_OK) {
                             if (WH_KEYID_ISERASED(keyId)) {
@@ -8209,44 +8210,47 @@ static int _HandleMlDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                                     "CacheImport: keyId:%u, ret:%d\n", keyId,
                                     ret);
                             }
-                            (void)WH_SERVER_NVM_UNLOCK(ctx);
-                        } /* WH_SERVER_NVM_LOCK() */
 #ifdef WOLFSSL_MLDSA_PUBLIC_KEY
-                        /* Stream the public key back through the client's DMA
-                         * buffer so it gets the pubkey without a separate
-                         * ExportPublicKey call. A freshly generated key must
-                         * serialize, so treat a failure as fatal: evict the
-                         * just-committed key and propagate the error rather
-                         * than returning a keyId with no public key. */
-                        if (ret == 0) {
-                            int rc = wh_Server_DmaProcessClientAddress(
-                                ctx, req.key.addr, &clientOutAddr, req.key.sz,
-                                WH_DMA_OPER_CLIENT_WRITE_PRE,
-                                (whServerDmaFlags){0});
-                            if (rc == 0) {
-                                int pub_ret = wc_MlDsaKey_PublicKeyToDer(
-                                    key, (byte*)clientOutAddr,
-                                    (word32)req.key.sz, 1);
-                                if (pub_ret > 0) {
-                                    keySize = (uint16_t)pub_ret;
+                            /* Stream the public key back through the client's
+                             * DMA buffer so it gets the pubkey without a
+                             * separate ExportPublicKey call. A freshly
+                             * generated key must serialize, so treat a failure
+                             * as fatal: evict the just-committed key and
+                             * propagate the error rather than returning a keyId
+                             * with no public key. */
+                            if (ret == 0) {
+                                int rc = wh_Server_DmaProcessClientAddress(
+                                    ctx, req.key.addr, &clientOutAddr,
+                                    req.key.sz, WH_DMA_OPER_CLIENT_WRITE_PRE,
+                                    (whServerDmaFlags){0});
+                                if (rc == 0) {
+                                    int pub_ret = wc_MlDsaKey_PublicKeyToDer(
+                                        key, (byte*)clientOutAddr,
+                                        (word32)req.key.sz, 1);
+                                    if (pub_ret > 0) {
+                                        keySize = (uint16_t)pub_ret;
+                                    }
+                                    else {
+                                        ret = (pub_ret < 0) ? pub_ret
+                                                            : WH_ERROR_ABORTED;
+                                    }
+                                    (void)wh_Server_DmaProcessClientAddress(
+                                        ctx, req.key.addr, &clientOutAddr,
+                                        keySize, WH_DMA_OPER_CLIENT_WRITE_POST,
+                                        (whServerDmaFlags){0});
                                 }
                                 else {
-                                    ret = (pub_ret < 0) ? pub_ret
-                                                        : WH_ERROR_ABORTED;
+                                    ret = rc;
                                 }
-                                (void)wh_Server_DmaProcessClientAddress(
-                                    ctx, req.key.addr, &clientOutAddr, keySize,
-                                    WH_DMA_OPER_CLIENT_WRITE_POST,
-                                    (whServerDmaFlags){0});
+                                if (ret != 0) {
+                                    /* Remove the new key, whatever its flags */
+                                    (void)wh_Server_KeystoreEvictKey(ctx,
+                                                                     keyId);
+                                }
                             }
-                            else {
-                                ret = rc;
-                            }
-                            if (ret != 0) {
-                                _CryptoEvictKeyLocked(ctx, keyId);
-                            }
-                        }
 #endif /* WOLFSSL_MLDSA_PUBLIC_KEY */
+                            (void)WH_SERVER_NVM_UNLOCK(ctx);
+                        } /* WH_SERVER_NVM_LOCK() */
                         if (ret == 0) {
                             res.keyId   = wh_KeyId_TranslateToClient(keyId);
                             res.keySize = keySize;
@@ -8664,7 +8668,8 @@ static int _HandleSlhDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                 whKeyId keyId = wh_KeyId_TranslateFromClient(
                     WH_KEYTYPE_CRYPTO, ctx->comm->client_id, req.keyId);
 
-                /* Ensure alloc and import are atomic */
+                /* Hold the NVM lock until the public key is sent, so id
+                 * allocation, import and any cleanup are atomic */
                 ret = WH_SERVER_NVM_LOCK(ctx);
                 if (ret == WH_ERROR_OK) {
                     if (WH_KEYID_ISERASED(keyId)) {
@@ -8675,40 +8680,44 @@ static int _HandleSlhDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                             ctx, key, keyId, req.flags, req.labelSize,
                             req.label);
                     }
-                    (void)WH_SERVER_NVM_UNLOCK(ctx);
-                } /* WH_SERVER_NVM_LOCK() */
 
-                /* Return the public key through the client's DMA buffer */
-                if (ret == 0) {
-                    int postRet;
-                    int rc = wh_Server_DmaProcessClientAddress(
-                        ctx, req.key.addr, &clientOutAddr, req.key.sz,
-                        WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
-                    if (rc == 0) {
-                        int pub_ret = wc_SlhDsaKey_PublicKeyToDer(
-                            key, (byte*)clientOutAddr, (word32)req.key.sz, 1);
-                        if (pub_ret > 0) {
-                            keySize = (uint16_t)pub_ret;
+                    /* Return the public key through the client's DMA buffer */
+                    if (ret == 0) {
+                        int postRet;
+                        int rc = wh_Server_DmaProcessClientAddress(
+                            ctx, req.key.addr, &clientOutAddr, req.key.sz,
+                            WH_DMA_OPER_CLIENT_WRITE_PRE,
+                            (whServerDmaFlags){0});
+                        if (rc == 0) {
+                            int pub_ret = wc_SlhDsaKey_PublicKeyToDer(
+                                key, (byte*)clientOutAddr, (word32)req.key.sz,
+                                1);
+                            if (pub_ret > 0) {
+                                keySize = (uint16_t)pub_ret;
+                            }
+                            else {
+                                ret =
+                                    (pub_ret < 0) ? pub_ret : WH_ERROR_ABORTED;
+                            }
+                            /* Release the whole range PRE mapped */
+                            postRet = wh_Server_DmaProcessClientAddress(
+                                ctx, req.key.addr, &clientOutAddr, req.key.sz,
+                                WH_DMA_OPER_CLIENT_WRITE_POST,
+                                (whServerDmaFlags){0});
+                            if (ret == 0) {
+                                ret = postRet;
+                            }
                         }
                         else {
-                            ret = (pub_ret < 0) ? pub_ret : WH_ERROR_ABORTED;
+                            ret = rc;
                         }
-                        /* Release the whole range PRE mapped */
-                        postRet = wh_Server_DmaProcessClientAddress(
-                            ctx, req.key.addr, &clientOutAddr, req.key.sz,
-                            WH_DMA_OPER_CLIENT_WRITE_POST,
-                            (whServerDmaFlags){0});
-                        if (ret == 0) {
-                            ret = postRet;
+                        if (ret != 0) {
+                            /* Remove the new key, whatever its flags */
+                            (void)wh_Server_KeystoreEvictKey(ctx, keyId);
                         }
                     }
-                    else {
-                        ret = rc;
-                    }
-                    if (ret != 0) {
-                        _CryptoEvictKeyLocked(ctx, keyId);
-                    }
-                }
+                    (void)WH_SERVER_NVM_UNLOCK(ctx);
+                } /* WH_SERVER_NVM_LOCK() */
                 if (ret == 0) {
                     res.keyId   = wh_KeyId_TranslateToClient(keyId);
                     res.keySize = keySize;
@@ -9136,9 +9145,8 @@ static int _HandleMlKemKeyGenDma(whServerContext* ctx, uint16_t magic,
                     whKeyId keyId = wh_KeyId_TranslateFromClient(
                         WH_KEYTYPE_CRYPTO, ctx->comm->client_id, req.keyId);
 
-                    /* Hold the NVM lock so id allocation and cache import are
-                     * atomic with respect to other server contexts under
-                     * THREADSAFE. */
+                    /* Hold the NVM lock until the public key is sent, so id
+                     * allocation, import and any cleanup are atomic */
                     ret = WH_SERVER_NVM_LOCK(ctx);
                     if (ret == WH_ERROR_OK) {
                         if (WH_KEYID_ISERASED(keyId)) {
@@ -9149,44 +9157,46 @@ static int _HandleMlKemKeyGenDma(whServerContext* ctx, uint16_t magic,
                                 ctx, key, keyId, req.flags, req.labelSize,
                                 req.label);
                         }
-                        (void)WH_SERVER_NVM_UNLOCK(ctx);
-                    } /* WH_SERVER_NVM_LOCK() */
-                    /* Stream the public key back through the client's DMA
-                     * buffer so it gets the pubkey without a separate
-                     * ExportPublicKey call. A freshly generated key must
-                     * serialize, so treat a failure as fatal: evict the
-                     * just-committed key and propagate the error rather than
-                     * returning a keyId with no public key. */
-                    if (ret == WH_ERROR_OK) {
-                        word32 pubSize = 0;
-                        if ((wc_MlKemKey_PublicKeySize(key, &pubSize) != 0) ||
-                            ((uint64_t)pubSize > req.key.sz)) {
-                            ret = WH_ERROR_ABORTED;
-                        }
-                        else {
-                            ret = wh_Server_DmaProcessClientAddress(
-                                ctx, req.key.addr, &clientOutAddr, pubSize,
-                                WH_DMA_OPER_CLIENT_WRITE_PRE,
-                                (whServerDmaFlags){0});
-                            if (ret == WH_ERROR_OK) {
-                                if (wc_MlKemKey_EncodePublicKey(
-                                        key, (uint8_t*)clientOutAddr, pubSize) ==
-                                    0) {
-                                    keySize = (uint16_t)pubSize;
-                                }
-                                else {
-                                    ret = WH_ERROR_ABORTED;
-                                }
-                                (void)wh_Server_DmaProcessClientAddress(
-                                    ctx, req.key.addr, &clientOutAddr, keySize,
-                                    WH_DMA_OPER_CLIENT_WRITE_POST,
+                        /* Stream the public key back through the client's DMA
+                         * buffer so it gets the pubkey without a separate
+                         * ExportPublicKey call. A freshly generated key must
+                         * serialize, so treat a failure as fatal: evict the
+                         * just-committed key and propagate the error rather
+                         * than returning a keyId with no public key. */
+                        if (ret == WH_ERROR_OK) {
+                            word32 pubSize = 0;
+                            if ((wc_MlKemKey_PublicKeySize(key, &pubSize) !=
+                                 0) ||
+                                ((uint64_t)pubSize > req.key.sz)) {
+                                ret = WH_ERROR_ABORTED;
+                            }
+                            else {
+                                ret = wh_Server_DmaProcessClientAddress(
+                                    ctx, req.key.addr, &clientOutAddr, pubSize,
+                                    WH_DMA_OPER_CLIENT_WRITE_PRE,
                                     (whServerDmaFlags){0});
+                                if (ret == WH_ERROR_OK) {
+                                    if (wc_MlKemKey_EncodePublicKey(
+                                            key, (uint8_t*)clientOutAddr,
+                                            pubSize) == 0) {
+                                        keySize = (uint16_t)pubSize;
+                                    }
+                                    else {
+                                        ret = WH_ERROR_ABORTED;
+                                    }
+                                    (void)wh_Server_DmaProcessClientAddress(
+                                        ctx, req.key.addr, &clientOutAddr,
+                                        keySize, WH_DMA_OPER_CLIENT_WRITE_POST,
+                                        (whServerDmaFlags){0});
+                                }
+                            }
+                            if (ret != WH_ERROR_OK) {
+                                /* Remove the new key, whatever its flags */
+                                (void)wh_Server_KeystoreEvictKey(ctx, keyId);
                             }
                         }
-                        if (ret != WH_ERROR_OK) {
-                            _CryptoEvictKeyLocked(ctx, keyId);
-                        }
-                    }
+                        (void)WH_SERVER_NVM_UNLOCK(ctx);
+                    } /* WH_SERVER_NVM_LOCK() */
                     if (ret == WH_ERROR_OK) {
                         res.keyId   = wh_KeyId_TranslateToClient(keyId);
                         res.keySize = keySize;
@@ -9867,7 +9877,7 @@ static int _HandleLmsSignDma(whServerContext* ctx, uint16_t magic, int devId,
     }
 
     if ((req.options & WH_MESSAGE_CRYPTO_STATEFUL_SIG_OPTIONS_EVICT) != 0) {
-        (void)wh_Server_KeystoreEvictKey(ctx, keyId);
+        (void)wh_Server_KeystoreEvictKeyChecked(ctx, keyId);
     }
 
     (void)WH_SERVER_NVM_UNLOCK(ctx);
@@ -10363,7 +10373,7 @@ static int _HandleXmssSignDma(whServerContext* ctx, uint16_t magic, int devId,
     }
 
     if ((req.options & WH_MESSAGE_CRYPTO_STATEFUL_SIG_OPTIONS_EVICT) != 0) {
-        (void)wh_Server_KeystoreEvictKey(ctx, keyId);
+        (void)wh_Server_KeystoreEvictKeyChecked(ctx, keyId);
     }
 
     (void)WH_SERVER_NVM_UNLOCK(ctx);

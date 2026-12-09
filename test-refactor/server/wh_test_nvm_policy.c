@@ -21,7 +21,8 @@
  *
  * Server-side test that the policy-checked keystore APIs report denials
  * correctly when NVM is attached. Complements wh_test_nvm_optional.c, which
- * covers the same APIs with the NVM detached.
+ * covers the same APIs with the NVM detached. Also checks that the evict option
+ * on crypto requests obeys the same policy.
  */
 
 #include "wolfhsm/wh_settings.h"
@@ -31,8 +32,11 @@
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_common.h"
+#include "wolfhsm/wh_comm.h"
+#include "wolfhsm/wh_message_crypto.h"
 #include "wolfhsm/wh_nvm.h"
 #include "wolfhsm/wh_server.h"
+#include "wolfhsm/wh_server_crypto.h"
 #include "wolfhsm/wh_server_keystore.h"
 
 #include "wh_test_common.h"
@@ -266,6 +270,119 @@ static int _whTest_NvmPolicyInvalidId(whServerContext* server)
     return WH_ERROR_OK;
 }
 
+#if !defined(NO_RSA) || defined(HAVE_ECC)
+/* Send a PK request with its evict option set for reqKeyId. The request itself
+ * fails, since the key is not an RSA or ECC key. */
+static void _whTest_NvmPolicySendEvictRequest(whServerContext* server,
+                                              uint32_t         algoType,
+                                              whKeyId          reqKeyId)
+{
+    /* uint64_t storage keeps the message structs aligned */
+    static uint64_t res[(WOLFHSM_CFG_COMM_DATA_LEN + 7) / 8];
+    uint64_t        req[4];
+    uint16_t        resSz = 0;
+    uint16_t reqSz = (uint16_t)sizeof(whMessageCrypto_GenericRequestHeader);
+    whMessageCrypto_GenericRequestHeader* hdr =
+        (whMessageCrypto_GenericRequestHeader*)req;
+
+    memset(req, 0, sizeof(req));
+    hdr->algoType = algoType;
+    hdr->affinity = WH_CRYPTO_AFFINITY_SW;
+#ifndef NO_RSA
+    if (algoType == WC_PK_TYPE_RSA_GET_SIZE) {
+        whMessageCrypto_RsaGetSizeRequest* rsaReq =
+            (whMessageCrypto_RsaGetSizeRequest*)(hdr + 1);
+        rsaReq->options = WH_MESSAGE_CRYPTO_RSA_GET_SIZE_OPTIONS_EVICT;
+        rsaReq->keyId   = reqKeyId;
+        reqSz += (uint16_t)sizeof(*rsaReq);
+    }
+#endif /* !NO_RSA */
+#ifdef HAVE_ECC
+    if (algoType == WC_PK_TYPE_EC_MAKE_PUB) {
+        whMessageCrypto_EccMakePubRequest* eccReq =
+            (whMessageCrypto_EccMakePubRequest*)(hdr + 1);
+        eccReq->options = WH_MESSAGE_CRYPTO_ECCMAKEPUB_OPTIONS_EVICT;
+        eccReq->keyId   = reqKeyId;
+        reqSz += (uint16_t)sizeof(*eccReq);
+    }
+#endif /* HAVE_ECC */
+    (void)wh_Server_HandleCryptoRequest(server, WH_COMM_MAGIC_NATIVE,
+                                        WC_ALGO_TYPE_PK, 0, reqSz, req, &resSz,
+                                        res);
+}
+
+/* The evict option must leave a protected key cached, and still remove a key
+ * with no protective flags (like the client's temporary keys). */
+static int _whTest_NvmPolicyEvictOption(whServerContext* server,
+                                        uint32_t         algoType)
+{
+    static const whNvmFlags protFlags[] = {WH_NVM_FLAGS_NONMODIFIABLE,
+                                           WH_NVM_FLAGS_NONDESTROYABLE,
+                                           WH_NVM_FLAGS_TRUSTED};
+    const whKeyId           reqKeyId    = 0x33;
+    whNvmMetadata           meta[1];
+    whNvmMetadata           outMeta[1];
+    uint8_t                 keyData[WH_TEST_NVMPOL_KEYLEN];
+    uint8_t                 outKey[WH_TEST_NVMPOL_KEYLEN];
+    uint32_t                outSz;
+    size_t                  i;
+
+    memset(keyData, 0x5A, sizeof(keyData));
+    memset(meta, 0, sizeof(meta));
+    meta->id =
+        WH_MAKE_KEYID(WH_KEYTYPE_CRYPTO, WH_TEST_DEFAULT_CLIENT_ID, reqKeyId);
+    meta->len    = (whNvmSize)sizeof(keyData);
+    meta->access = WH_NVM_ACCESS_ANY;
+
+    /* Keys stay uncommitted, since the policy lets a committed key go */
+    for (i = 0; i < sizeof(protFlags) / sizeof(protFlags[0]); i++) {
+        meta->flags = protFlags[i];
+        WH_TEST_ASSERT_RETURN(
+            WH_ERROR_OK == wh_Server_KeystoreCacheKey(server, meta, keyData));
+        _whTest_NvmPolicySendEvictRequest(server, algoType, reqKeyId);
+
+        outSz = sizeof(outKey);
+        WH_TEST_ASSERT_RETURN(
+            WH_ERROR_OK == wh_Server_KeystoreReadKey(server, meta->id, outMeta,
+                                                     outKey, &outSz));
+        (void)wh_Server_KeystoreEvictKey(server, meta->id);
+    }
+
+    meta->flags = WH_NVM_FLAGS_NONE;
+    WH_TEST_ASSERT_RETURN(WH_ERROR_OK ==
+                          wh_Server_KeystoreCacheKey(server, meta, keyData));
+    _whTest_NvmPolicySendEvictRequest(server, algoType, reqKeyId);
+
+    outSz = sizeof(outKey);
+    WH_TEST_ASSERT_RETURN(
+        WH_ERROR_NOTFOUND ==
+        wh_Server_KeystoreReadKey(server, meta->id, outMeta, outKey, &outSz));
+
+    return WH_ERROR_OK;
+}
+
+/* A crypto request's evict option must obey the key flags */
+static int _whTest_NvmPolicyCryptoEvictOption(whServerContext* server)
+{
+    uint8_t priorId = server->comm->client_id;
+    int     ret     = WH_ERROR_OK;
+
+    /* Requests name keys in the connected client's namespace */
+    server->comm->client_id = WH_TEST_DEFAULT_CLIENT_ID;
+#ifndef NO_RSA
+    ret = _whTest_NvmPolicyEvictOption(server, WC_PK_TYPE_RSA_GET_SIZE);
+#endif /* !NO_RSA */
+#ifdef HAVE_ECC
+    if (ret == WH_ERROR_OK) {
+        ret = _whTest_NvmPolicyEvictOption(server, WC_PK_TYPE_EC_MAKE_PUB);
+    }
+#endif /* HAVE_ECC */
+    server->comm->client_id = priorId;
+
+    return ret;
+}
+#endif /* !NO_RSA || HAVE_ECC */
+
 int whTest_NvmPolicyChecked(whServerContext* ctx)
 {
     if (ctx == NULL) {
@@ -277,6 +394,9 @@ int whTest_NvmPolicyChecked(whServerContext* ctx)
     WH_TEST_RETURN_ON_FAIL(_whTest_NvmPolicyInvalidId(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_NvmPolicyMissingKeyEraseSucceeds(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_NvmPolicyRevokedCacheOnlyEraseDenied(ctx));
+#if !defined(NO_RSA) || defined(HAVE_ECC)
+    WH_TEST_RETURN_ON_FAIL(_whTest_NvmPolicyCryptoEvictOption(ctx));
+#endif /* !NO_RSA || HAVE_ECC */
 
     return WH_ERROR_OK;
 }
