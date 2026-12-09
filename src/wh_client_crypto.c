@@ -1974,7 +1974,7 @@ int wh_Client_Sm2Sign(whClientContext* ctx, ecc_key* key, const uint8_t* in,
         return WH_ERROR_BADARGS;
     }
 
-    key_id = WH_DEVCTX_TO_KEYID(key->devCtx);
+    key_id = WH_KEYID_FROM_WC(key);
 
     /* Import the key if the caller holds the material rather than a key id */
     if (WH_KEYID_ISERASED(key_id)) {
@@ -2084,7 +2084,7 @@ int wh_Client_Sm2Verify(whClientContext* ctx, ecc_key* key, const uint8_t* sig,
         return WH_ERROR_BADARGS;
     }
 
-    key_id = WH_DEVCTX_TO_KEYID(key->devCtx);
+    key_id = WH_KEYID_FROM_WC(key);
 
     if (WH_KEYID_ISERASED(key_id)) {
         uint8_t    keyLabel[] = "TempSm2Verify";
@@ -2194,8 +2194,8 @@ int wh_Client_Sm2SharedSecret(whClientContext* ctx, ecc_key* priv_key,
         return WH_ERROR_BADARGS;
     }
 
-    prv_id = WH_DEVCTX_TO_KEYID(priv_key->devCtx);
-    pub_id = WH_DEVCTX_TO_KEYID(pub_key->devCtx);
+    prv_id = WH_KEYID_FROM_WC(priv_key);
+    pub_id = WH_KEYID_FROM_WC(pub_key);
 
     if (WH_KEYID_ISERASED(prv_id)) {
         uint8_t keyLabel[] = "TempSm2Prv";

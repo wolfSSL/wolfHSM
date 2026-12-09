@@ -683,7 +683,9 @@ static int _whTest_Sm4CbcSplit(whClientContext* ctx)
 }
 #endif /* WOLFSSL_SM4_CBC */
 
-#ifdef WOLFHSM_CFG_DMA
+/* wolfCrypt cannot use DMA when output must be aligned and padded */
+#if defined(WOLFHSM_CFG_DMA) && \
+    !defined(WOLFHSM_CFG_DMA_REQUIRE_ALIGNED_PADDED_OUTPUT)
 /* Translating client DMA callback that moves each buffer to its own slot. A
  * POST that names a different address than its PRE returned finds no slot. */
 #define WH_TEST_SM4_DMA_SLOTS 3
@@ -794,8 +796,10 @@ static int _whTest_Sm4DmaTranslated(whClientContext* ctx)
     memset(whTestSm4DmaSlots, 0, sizeof(whTestSm4DmaSlots));
     whTestSm4DmaBadPosts = 0;
 
-    (void)wh_Client_SetDmaMode(ctx, 1);
-    ret = wh_Client_DmaRegisterCb(ctx, _whTest_Sm4DmaCb);
+    ret = wh_Client_SetDmaMode(ctx, 1);
+    if (ret == 0) {
+        ret = wh_Client_DmaRegisterCb(ctx, _whTest_Sm4DmaCb);
+    }
     if (ret == 0) {
         ret = _whTest_Sm4Modes(ctx);
     }
@@ -814,7 +818,7 @@ static int _whTest_Sm4DmaTranslated(whClientContext* ctx)
     }
     return ret;
 }
-#endif /* WOLFHSM_CFG_DMA */
+#endif /* WOLFHSM_CFG_DMA && !WOLFHSM_CFG_DMA_REQUIRE_ALIGNED_PADDED_OUTPUT */
 
 int whTest_Crypto_Sm4(whClientContext* ctx)
 {
@@ -831,7 +835,8 @@ int whTest_Crypto_Sm4(whClientContext* ctx)
 #ifdef WOLFSSL_SM4_CBC
     WH_TEST_RETURN_ON_FAIL(_whTest_Sm4CbcSplit(ctx));
 #endif
-#ifdef WOLFHSM_CFG_DMA
+#if defined(WOLFHSM_CFG_DMA) && \
+    !defined(WOLFHSM_CFG_DMA_REQUIRE_ALIGNED_PADDED_OUTPUT)
     WH_TEST_RETURN_ON_FAIL(_whTest_Sm4DmaTranslated(ctx));
 #endif
     return 0;

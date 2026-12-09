@@ -52,10 +52,19 @@
 
 #if (defined(HAVE_ECC_SIGN) && defined(HAVE_ECC_VERIFY)) || \
     defined(HAVE_ECC_DHE)
-/* Cache the key on the server and bind idKey to it. idKey has no key
- * material, so every operation on it must run on the server. */
+/* Ways to bind a cached key: wh_Client_EccSetKeyId, then wc_ecc_init_id */
+#ifdef WOLF_PRIVATE_KEY_ID
+#define WH_TEST_SM2_BIND_CNT 2
+#else
+#define WH_TEST_SM2_BIND_CNT 1
+#endif
+
+/* Cache the key on the server and bind idKey to it, through wc_ecc_init_id
+ * when wcId is set. idKey has no key material, so every operation on it must
+ * run on the server. */
 static int _Sm2BindKeyId(whClientContext* ctx, ecc_key* hsmKey,
-                         whNvmFlags flags, ecc_key* idKey, whKeyId* keyId)
+                         whNvmFlags flags, int wcId, ecc_key* idKey,
+                         whKeyId* keyId)
 {
     uint8_t label[] = "sm2-cached";
     int     ret;
@@ -67,10 +76,19 @@ static int _Sm2BindKeyId(whClientContext* ctx, ecc_key* hsmKey,
         return ret;
     }
 
-    ret = wc_ecc_init_ex(idKey, NULL, WH_CLIENT_DEVID(ctx));
+#ifdef WOLF_PRIVATE_KEY_ID
+    if (wcId) {
+        ret = wc_ecc_init_id(idKey, (unsigned char*)keyId, sizeof(*keyId), NULL,
+                             WH_CLIENT_DEVID(ctx));
+    }
+    else
+#endif
+    {
+        ret = wc_ecc_init_ex(idKey, NULL, WH_CLIENT_DEVID(ctx));
+    }
     if (ret == 0) {
         ret = wc_ecc_set_curve(idKey, 32, ECC_SM2P256V1);
-        if (ret == 0) {
+        if ((ret == 0) && !wcId) {
             ret = wh_Client_EccSetKeyId(idKey, *keyId);
         }
         if (ret != 0) {
@@ -225,7 +243,8 @@ static int _whTest_Sm2SignSize(WC_RNG* rng, ecc_key* hsmKey)
 }
 
 /* Sign and verify with a key the client only knows by id */
-static int _whTest_Sm2KeyId(whClientContext* ctx, WC_RNG* rng, ecc_key* hsmKey)
+static int _whTest_Sm2KeyId(whClientContext* ctx, WC_RNG* rng, ecc_key* hsmKey,
+                            int wcId)
 {
     int     ret;
     ecc_key idKey[1];
@@ -239,7 +258,7 @@ static int _whTest_Sm2KeyId(whClientContext* ctx, WC_RNG* rng, ecc_key* hsmKey)
 
     ret = _Sm2BindKeyId(ctx, hsmKey,
                         WH_NVM_FLAGS_USAGE_SIGN | WH_NVM_FLAGS_USAGE_VERIFY,
-                        idKey, &keyId);
+                        wcId, idKey, &keyId);
     if (ret != 0) {
         return ret;
     }
@@ -256,23 +275,74 @@ static int _whTest_Sm2KeyId(whClientContext* ctx, WC_RNG* rng, ecc_key* hsmKey)
     (void)wh_Client_KeyEvict(ctx, keyId);
 
     if (ret != 0) {
-        WH_ERROR_PRINT("SM2 sign/verify by key id failed: %d\n", ret);
+        WH_ERROR_PRINT("SM2 sign/verify by key id (wcId %d) failed: %d\n", wcId,
+                       ret);
     }
     return ret;
 }
 #endif /* HAVE_ECC_SIGN && HAVE_ECC_VERIFY */
 
 #ifdef HAVE_ECC_DHE
+static int _Sm2CheckSecret(ecc_key* priv, ecc_key* pub, const byte* expect,
+                           word32 expectLen)
+{
+    byte   secret[32];
+    word32 len = sizeof(secret);
+    int    ret;
+
+    ret = wc_ecc_sm2_shared_secret(priv, pub, secret, &len);
+    if ((ret == 0) &&
+        ((len != expectLen) || (memcmp(secret, expect, len) != 0))) {
+        ret = WH_TEST_FAIL;
+    }
+    return ret;
+}
+
+/* Agree with the private key, then the public key, known only by id */
+static int _whTest_Sm2SharedSecretKeyId(whClientContext* ctx, ecc_key* hsmKey,
+                                        ecc_key* peer, int wcId,
+                                        const byte* expect, word32 expectLen)
+{
+    int     ret;
+    ecc_key idKey[1];
+    ecc_key idPeer[1];
+    whKeyId keyId  = WH_KEYID_ERASED;
+    whKeyId peerId = WH_KEYID_ERASED;
+
+    ret = _Sm2BindKeyId(ctx, hsmKey, WH_NVM_FLAGS_USAGE_DERIVE, wcId, idKey,
+                        &keyId);
+    if (ret != 0) {
+        return ret;
+    }
+    ret = _Sm2CheckSecret(idKey, peer, expect, expectLen);
+    if (ret == 0) {
+        ret = _Sm2BindKeyId(ctx, peer, WH_NVM_FLAGS_USAGE_DERIVE, wcId, idPeer,
+                            &peerId);
+        if (ret == 0) {
+            ret = _Sm2CheckSecret(hsmKey, idPeer, expect, expectLen);
+            wc_ecc_free(idPeer);
+            (void)wh_Client_KeyEvict(ctx, peerId);
+        }
+    }
+    wc_ecc_free(idKey);
+    (void)wh_Client_KeyEvict(ctx, keyId);
+
+    if (ret != 0) {
+        WH_ERROR_PRINT("SM2 shared secret by key id (wcId %d) failed: %d\n",
+                       wcId, ret);
+    }
+    return ret;
+}
+
 /* The HSM result must equal the same agreement computed the other way round,
- * also when the client only knows the key by id, and a short buffer must
+ * also when the client only knows a key by id, and a short buffer must
  * report the needed length */
 static int _whTest_Sm2SharedSecret(whClientContext* ctx, WC_RNG* rng,
                                    ecc_key* hsmKey)
 {
     int     ret;
+    int     wcId;
     ecc_key peer[1];
-    ecc_key idKey[1];
-    whKeyId keyId = WH_KEYID_ERASED;
     byte    hsmSecret[32];
     byte    swSecret[32];
     word32  hsmLen = sizeof(hsmSecret);
@@ -324,21 +394,11 @@ static int _whTest_Sm2SharedSecret(whClientContext* ctx, WC_RNG* rng,
         goto done;
     }
 
-    ret = _Sm2BindKeyId(ctx, hsmKey, WH_NVM_FLAGS_USAGE_DERIVE, idKey, &keyId);
-    if (ret != 0) {
-        goto done;
+    ret = 0;
+    for (wcId = 0; (ret == 0) && (wcId < WH_TEST_SM2_BIND_CNT); wcId++) {
+        ret = _whTest_Sm2SharedSecretKeyId(ctx, hsmKey, peer, wcId, swSecret,
+                                           swLen);
     }
-    hsmLen = sizeof(hsmSecret);
-    ret    = wc_ecc_sm2_shared_secret(idKey, peer, hsmSecret, &hsmLen);
-    if ((ret == 0) &&
-        ((hsmLen != swLen) || (memcmp(hsmSecret, swSecret, hsmLen) != 0))) {
-        ret = WH_TEST_FAIL;
-    }
-    if (ret != 0) {
-        WH_ERROR_PRINT("SM2 shared secret by key id failed: %d\n", ret);
-    }
-    wc_ecc_free(idKey);
-    (void)wh_Client_KeyEvict(ctx, keyId);
 
 done:
     wc_ecc_free(peer);
@@ -352,6 +412,9 @@ static int _whTest_Sm2(whClientContext* ctx)
     int     ret;
     ecc_key hsmKey[1];
     WC_RNG  rng[1];
+#if defined(HAVE_ECC_SIGN) && defined(HAVE_ECC_VERIFY)
+    int wcId;
+#endif
 
     ret = wc_InitRng_ex(rng, NULL, devId);
     if (ret != 0) {
@@ -375,8 +438,8 @@ static int _whTest_Sm2(whClientContext* ctx)
         if (ret == 0) {
             ret = _whTest_Sm2SignSize(rng, hsmKey);
         }
-        if (ret == 0) {
-            ret = _whTest_Sm2KeyId(ctx, rng, hsmKey);
+        for (wcId = 0; (ret == 0) && (wcId < WH_TEST_SM2_BIND_CNT); wcId++) {
+            ret = _whTest_Sm2KeyId(ctx, rng, hsmKey, wcId);
         }
 #endif
 #ifdef HAVE_ECC_DHE

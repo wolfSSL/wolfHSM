@@ -412,9 +412,9 @@ int wh_Client_Curve25519SharedSecretCacheKeyResponse(whClientContext* ctx,
 #if defined(WOLFSSL_SM2) && defined(HAVE_ECC)
 
 /* SM2 keys are ecc_key values on the SM2 curve, so they use the existing ECC
- * key id binding (wh_Client_EccSetKeyId) and the ECC key cache. A key that is
- * only a handle is used by id; one holding material is imported for the call
- * and evicted afterwards. */
+ * key id binding (wh_Client_EccSetKeyId or wc_ecc_init_id) and the ECC key
+ * cache. A key that is only a handle is used by id; one holding material is
+ * imported for the call and evicted afterwards. */
 
 /**
  * @brief Sign a hash with an SM2 key held by the server.

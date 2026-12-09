@@ -215,14 +215,14 @@ whMessageCrypto_MlKemEncapsDmaRequest  pkMlkemEncapsDmaReq;
 whMessageCrypto_MlKemEncapsDmaResponse pkMlkemEncapsDmaRes;
 whMessageCrypto_MlKemDecapsDmaRequest  pkMlkemDecapsDmaReq;
 whMessageCrypto_MlKemDecapsDmaResponse pkMlkemDecapsDmaRes;
-whMessageCrypto_Sm4EcbDmaRequest       cipherSm4EcbDmaReq;
-whMessageCrypto_Sm4EcbDmaResponse      cipherSm4EcbDmaRes;
-whMessageCrypto_Sm4CbcDmaRequest       cipherSm4CbcDmaReq;
-whMessageCrypto_Sm4CbcDmaResponse      cipherSm4CbcDmaRes;
-whMessageCrypto_Sm4CtrDmaRequest       cipherSm4CtrDmaReq;
-whMessageCrypto_Sm4CtrDmaResponse      cipherSm4CtrDmaRes;
-whMessageCrypto_Sm4AuthDmaRequest      cipherSm4AuthDmaReq;
-whMessageCrypto_Sm4AuthDmaResponse     cipherSm4AuthDmaRes;
+whMessageCrypto_Sm4EcbDmaRequest        cipherSm4EcbDmaReq;
+whMessageCrypto_Sm4EcbDmaResponse       cipherSm4EcbDmaRes;
+whMessageCrypto_Sm4CbcDmaRequest        cipherSm4CbcDmaReq;
+whMessageCrypto_Sm4CbcDmaResponse       cipherSm4CbcDmaRes;
+whMessageCrypto_Sm4CtrDmaRequest        cipherSm4CtrDmaReq;
+whMessageCrypto_Sm4CtrDmaResponse       cipherSm4CtrDmaRes;
+whMessageCrypto_Sm4AuthDmaRequest       cipherSm4AuthDmaReq;
+whMessageCrypto_Sm4AuthDmaResponse      cipherSm4AuthDmaRes;
 #endif /* WOLFHSM_CFG_DMA */
 
 #endif /* !WOLFHSM_CFG_NO_CRYPTO */
