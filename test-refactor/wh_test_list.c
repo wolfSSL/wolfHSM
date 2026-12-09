@@ -106,6 +106,7 @@ WH_TEST_DECL(whTest_SheLoadKeyOversizedSlot);
 WH_TEST_DECL(whTest_SheStateGate);
 WH_TEST_DECL(whTest_ShePrngSeedPersistence);
 WH_TEST_DECL(whTest_SheSaveReclaim);
+WH_TEST_DECL(whTest_KeyExportPublicDma);
 WH_TEST_DECL(whTest_SheUidClient);
 WH_TEST_DECL(whTest_SheUidCb);
 WH_TEST_DECL(whTest_Echo);
@@ -164,6 +165,7 @@ const whTestCase whTestsServer[] = {
     {"whTest_SheStateGate",                whTest_SheStateGate               },
     {"whTest_ShePrngSeedPersistence",      whTest_ShePrngSeedPersistence     },
     {"whTest_SheSaveReclaim",              whTest_SheSaveReclaim             },
+    {"whTest_KeyExportPublicDma",          whTest_KeyExportPublicDma         },
 };
 const size_t whTestsServerCount = ARRAY_SIZE(whTestsServer);
 
