@@ -18826,6 +18826,10 @@ int whTest_CryptoKeyUsagePolicies(whClientContext* client, WC_RNG* rng)
     uint32_t keyLen         = sizeof(key);
     whKeyId  keyId          = WH_KEYID_ERASED;
 
+    (void)ciphertext;
+    (void)keyLen;
+    (void)keyId;
+
     WH_TEST_PRINT("Testing Key Usage Policies...\n");
 
     /* Generate random test data */
