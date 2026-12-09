@@ -39,6 +39,10 @@
 #include "wolfhsm/wh_message_comm.h"
 #include "wolfhsm/wh_client.h"
 
+#if !defined(WOLFHSM_CFG_NO_CRYPTO) && defined(WOLFSSL_HAVE_SLHDSA)
+#include "wolfssl/wolfcrypt/wc_slhdsa.h"
+#endif
+
 #if defined(WOLFHSM_CFG_TEST_POSIX)
 /* Include transport-specific headers */
 #include "port/posix/posix_transport_shm.h"
@@ -67,6 +71,23 @@ WH_UTILS_STATIC_ASSERT(BUFFER_SIZE <= UINT16_MAX,
                        "BUFFER_SIZE exceeds uint16_t transport size fields");
 #define FLASH_RAM_SIZE (1024 * 1024) /* 1MB */
 
+/* Largest POSIX DMA heap bucket the 80000 byte DMA region was sized for */
+#define WH_BENCH_DMA_BASE_BUCKET (32768 + 1032)
+/* Grow the largest bucket for a larger DMA buffer or SLH-DSA signature */
+#if !defined(WOLFHSM_CFG_DMA)
+#define WH_BENCH_DMA_TOP_BUCKET WH_BENCH_DMA_BASE_BUCKET
+#elif !defined(WOLFHSM_CFG_NO_CRYPTO) && defined(WOLFSSL_HAVE_SLHDSA) && \
+    (WC_SLHDSA_MAX_SIG_LEN + 1032 > WH_BENCH_DMA_BASE_BUCKET) &&         \
+    (WC_SLHDSA_MAX_SIG_LEN > WOLFHSM_CFG_BENCH_DMA_BUFFER_SIZE)
+#define WH_BENCH_DMA_TOP_BUCKET (WC_SLHDSA_MAX_SIG_LEN + 1032)
+#elif (WOLFHSM_CFG_BENCH_DMA_BUFFER_SIZE + 1032 > WH_BENCH_DMA_BASE_BUCKET)
+#define WH_BENCH_DMA_TOP_BUCKET (WOLFHSM_CFG_BENCH_DMA_BUFFER_SIZE + 1032)
+#else
+#define WH_BENCH_DMA_TOP_BUCKET WH_BENCH_DMA_BASE_BUCKET
+#endif
+#define WH_BENCH_DMA_SIZE \
+    (80000 + 2 * (WH_BENCH_DMA_TOP_BUCKET - WH_BENCH_DMA_BASE_BUCKET))
+
 typedef struct BenchModule {
     /* Name and function pointer should be supplied at array initialization */
     const char* const             name;
@@ -76,6 +97,15 @@ typedef struct BenchModule {
     int   id;
     void* params;
 } BenchModule;
+
+/* Six module indices for one SLH-DSA parameter set */
+#define WH_BENCH_SLHDSA_IDX(set)                     \
+    BENCH_MODULE_IDX_SLH_DSA_##set##_SIGN,           \
+        BENCH_MODULE_IDX_SLH_DSA_##set##_SIGN_DMA,   \
+        BENCH_MODULE_IDX_SLH_DSA_##set##_VERIFY,     \
+        BENCH_MODULE_IDX_SLH_DSA_##set##_VERIFY_DMA, \
+        BENCH_MODULE_IDX_SLH_DSA_##set##_KEY_GEN,    \
+        BENCH_MODULE_IDX_SLH_DSA_##set##_KEY_GEN_DMA
 
 /* Enum for benchmark module types. These values serve as indices for the
  * array of benchmark modules to be registered, so must be contiguous. The size
@@ -284,6 +314,46 @@ typedef enum BenchModuleIdx {
 #endif /* !(WOLFSSL_NO_ML_DSA_87) */
 #endif /* WOLFSSL_HAVE_MLDSA */
 
+/* SLH-DSA */
+#if defined(WOLFSSL_HAVE_SLHDSA)
+#if defined(WOLFSSL_SLHDSA_PARAM_128S)
+    WH_BENCH_SLHDSA_IDX(SHAKE_128S),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_128F)
+    WH_BENCH_SLHDSA_IDX(SHAKE_128F),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_192S)
+    WH_BENCH_SLHDSA_IDX(SHAKE_192S),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_192F)
+    WH_BENCH_SLHDSA_IDX(SHAKE_192F),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_256S)
+    WH_BENCH_SLHDSA_IDX(SHAKE_256S),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_256F)
+    WH_BENCH_SLHDSA_IDX(SHAKE_256F),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_128S)
+    WH_BENCH_SLHDSA_IDX(SHA2_128S),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_128F)
+    WH_BENCH_SLHDSA_IDX(SHA2_128F),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_192S)
+    WH_BENCH_SLHDSA_IDX(SHA2_192S),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_192F)
+    WH_BENCH_SLHDSA_IDX(SHA2_192F),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_256S)
+    WH_BENCH_SLHDSA_IDX(SHA2_256S),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_256F)
+    WH_BENCH_SLHDSA_IDX(SHA2_256F),
+#endif
+#endif /* WOLFSSL_HAVE_SLHDSA */
+
 /* ML-KEM */
 #if defined(WOLFSSL_HAVE_MLKEM)
 #ifndef WOLFSSL_NO_ML_KEM_512
@@ -341,6 +411,20 @@ typedef enum BenchModuleIdx {
 static whBenchOp g_benchOps[BENCH_MODULE_IDX_COUNT];
 
 /* clang-format off */
+#define WH_BENCH_SLHDSA_ROW(idx, name, fn)                     \
+    [BENCH_MODULE_IDX_SLH_DSA_##idx] = {"SLH-DSA-" name,       \
+        wh_Bench_Mod_SlhDsa##fn, BENCH_THROUGHPUT_OPS, 0, NULL}
+/* Six module table rows for one SLH-DSA parameter set */
+#define WH_BENCH_SLHDSA_ROWS(s, f, n)                              \
+    WH_BENCH_SLHDSA_ROW(s##_SIGN, n "-SIGN", f##Sign),             \
+    WH_BENCH_SLHDSA_ROW(s##_SIGN_DMA, n "-SIGN-DMA", f##SignDma),  \
+    WH_BENCH_SLHDSA_ROW(s##_VERIFY, n "-VERIFY", f##Verify),       \
+    WH_BENCH_SLHDSA_ROW(s##_VERIFY_DMA, n "-VERIFY-DMA",           \
+                        f##VerifyDma),                             \
+    WH_BENCH_SLHDSA_ROW(s##_KEY_GEN, n "-KEY-GEN", f##KeyGen),     \
+    WH_BENCH_SLHDSA_ROW(s##_KEY_GEN_DMA, n "-KEY-GEN-DMA",         \
+                        f##KeyGenDma)
+
 static BenchModule g_benchModules[] = {
     [BENCH_MODULE_IDX_ECHO]                    = {"ECHO",                         wh_Bench_Mod_Echo,                 BENCH_THROUGHPUT_XBPS, 0, NULL},
 #if !defined(WOLFHSM_CFG_NO_CRYPTO)
@@ -540,6 +624,46 @@ static BenchModule g_benchModules[] = {
     [BENCH_MODULE_IDX_ML_DSA_87_KEY_GEN_DMA]   = {"ML-DSA-87-KEY-GEN-DMA",        wh_Bench_Mod_MlDsa87KeyGenDma,        BENCH_THROUGHPUT_OPS, 0, NULL},
 #endif /* !(WOLFSSL_NO_ML_DSA_87) */
 #endif /* WOLFSSL_HAVE_MLDSA */
+
+    /* SLH-DSA */
+#if defined(WOLFSSL_HAVE_SLHDSA)
+#if defined(WOLFSSL_SLHDSA_PARAM_128S)
+    WH_BENCH_SLHDSA_ROWS(SHAKE_128S, Shake128s, "SHAKE-128s"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_128F)
+    WH_BENCH_SLHDSA_ROWS(SHAKE_128F, Shake128f, "SHAKE-128f"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_192S)
+    WH_BENCH_SLHDSA_ROWS(SHAKE_192S, Shake192s, "SHAKE-192s"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_192F)
+    WH_BENCH_SLHDSA_ROWS(SHAKE_192F, Shake192f, "SHAKE-192f"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_256S)
+    WH_BENCH_SLHDSA_ROWS(SHAKE_256S, Shake256s, "SHAKE-256s"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_256F)
+    WH_BENCH_SLHDSA_ROWS(SHAKE_256F, Shake256f, "SHAKE-256f"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_128S)
+    WH_BENCH_SLHDSA_ROWS(SHA2_128S, Sha2128s, "SHA2-128s"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_128F)
+    WH_BENCH_SLHDSA_ROWS(SHA2_128F, Sha2128f, "SHA2-128f"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_192S)
+    WH_BENCH_SLHDSA_ROWS(SHA2_192S, Sha2192s, "SHA2-192s"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_192F)
+    WH_BENCH_SLHDSA_ROWS(SHA2_192F, Sha2192f, "SHA2-192f"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_256S)
+    WH_BENCH_SLHDSA_ROWS(SHA2_256S, Sha2256s, "SHA2-256s"),
+#endif
+#if defined(WOLFSSL_SLHDSA_PARAM_SHA2_256F)
+    WH_BENCH_SLHDSA_ROWS(SHA2_256F, Sha2256f, "SHA2-256f"),
+#endif
+#endif /* WOLFSSL_HAVE_SLHDSA */
 
     /* ML-KEM */
 #if defined(WOLFSSL_HAVE_MLKEM)
@@ -749,8 +873,8 @@ static int wh_Bench_CheckTransport(int transport)
 static int _whBench_ClientCfg_PosixDmaHeap(posixTransportShmContext* shmCtx)
 {
     static const unsigned int listSz     = 9;
-    static const uint32_t     sizeList[] = {176,  256,  288,  704,  1056,
-                                            1712, 2112, 2368, 33800};
+    static const uint32_t     sizeList[] = {
+        176, 256, 288, 704, 1056, 1712, 2112, 2368, WH_BENCH_DMA_TOP_BUCKET};
     static const uint32_t     distList[] = {3, 1, 1, 1, 1, 1, 1, 3, 2};
     WOLFSSL_HEAP_HINT*        heap       = NULL;
     void*                     dma;
@@ -1050,7 +1174,7 @@ static int _configureClientTransport(whBenchTransportType transport,
                        .name      = "wh_bench_shm",
                        .req_size  = (uint16_t)BUFFER_SIZE,
                        .resp_size = (uint16_t)BUFFER_SIZE,
-                       .dma_size  = 80000,
+                       .dma_size  = WH_BENCH_DMA_SIZE,
             };
             static whCommClientConfig ccShmConf = {
                 .transport_cb      = pttcClientShmCb,
@@ -1125,7 +1249,7 @@ static int _configureServerTransport(whBenchTransportType transport,
                        .name      = "wh_bench_shm",
                        .req_size  = (uint16_t)BUFFER_SIZE,
                        .resp_size = (uint16_t)BUFFER_SIZE,
-                       .dma_size  = 80000,
+                       .dma_size  = WH_BENCH_DMA_SIZE,
             };
             static whCommServerConfig csShmConf = {
                 .transport_cb      = pttServerShmCb,

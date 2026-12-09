@@ -193,8 +193,10 @@ These macros are consumed only when building the wolfHSM benchmark suite (`bench
 | `WOLFHSM_CFG_BENCH_ENABLE` | Undefined | If defined, compile the benchmark suite into the build. Required to use any of the other `BENCH_*` macros. |
 | `WOLFHSM_CFG_BENCH_MAIN` | Undefined | If defined together with `WOLFHSM_CFG_BENCH_ENABLE`, also compile the standalone benchmark `main()` (`benchmark/wh_bench_main.c`). |
 | `WOLFHSM_CFG_BENCH_CRYPT_ITERS` | `100` | Number of iterations executed per symmetric-crypto benchmark (AES, HMAC, RNG, echo). |
-| `WOLFHSM_CFG_BENCH_KG_ITERS` | `10` | Number of iterations executed per key-generation benchmark. |
-| `WOLFHSM_CFG_BENCH_PK_ITERS` | `10` | Number of iterations executed per public-key benchmark (ECC sign/verify, RSA sign/verify, ML-DSA, Curve25519 KA). |
+| `WOLFHSM_CFG_BENCH_KG_ITERS` | `10` | Number of iterations executed per key-generation benchmark, except SLH-DSA. |
+| `WOLFHSM_CFG_BENCH_PK_ITERS` | `10` | Number of iterations executed per public-key benchmark (ECC sign/verify, RSA sign/verify, ML-DSA, SLH-DSA verify, Curve25519 KA). |
+| `WOLFHSM_CFG_BENCH_SLHDSA_SIGN_ITERS` | `2` | Number of iterations executed per SLH-DSA sign benchmark. |
+| `WOLFHSM_CFG_BENCH_SLHDSA_KG_ITERS` | `2` | Number of iterations executed per SLH-DSA key-generation benchmark. |
 | `WOLFHSM_CFG_BENCH_DATA_BUFFER_SIZE` | `0x400` (`1024`) | Size, in bytes, of each of the two static input/output buffers used by the data-plane benchmarks. |
 | `WOLFHSM_CFG_BENCH_DMA_BUFFER_SIZE` | `0x8000` (`32 KiB`) | Size, in bytes, of the static DMA buffer used by DMA benchmarks. Only consulted when `WOLFHSM_CFG_DMA` is defined. |
 | `WOLFHSM_CFG_BENCH_CUSTOM_DATA_BUFFERS` | Undefined | If defined, the benchmark suite will not allocate its own input/output buffers and will instead use the addresses supplied by `WOLFHSM_CFG_BENCH_CUSTOM_DATA_IN_BUFFER` and `WOLFHSM_CFG_BENCH_CUSTOM_DATA_OUT_BUFFER`. Useful for placing buffers in a specific memory region (TCM, shared RAM, etc.). |

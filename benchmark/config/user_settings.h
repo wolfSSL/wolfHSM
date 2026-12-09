@@ -166,6 +166,15 @@ extern "C" {
 #define WOLFSSL_NO_ML_DSA_87
 #endif
 
+/* SLH-DSA Options */
+#define WOLFSSL_HAVE_SLHDSA
+#define WOLFSSL_SLHDSA_SHA2
+/* 192 and 256 parameter sets stay off to keep the run short */
+#define WOLFSSL_SLHDSA_PARAM_NO_192
+#define WOLFSSL_SLHDSA_PARAM_NO_256
+#define WOLFSSL_SLHDSA_PARAM_NO_SHA2_192
+#define WOLFSSL_SLHDSA_PARAM_NO_SHA2_256
+
 /* ML-KEM Options */
 #define WOLFSSL_HAVE_MLKEM
 
