@@ -4729,8 +4729,15 @@ static int _CmacResolveKey(whServerContext* ctx, int devId,
 
     if (requestKeySz != 0) {
         /* Client provided the key directly in the request */
-        memcpy(outKey, requestKey, requestKeySz);
-        *outKeyLen = requestKeySz;
+        if ((requestKeySz != AES_128_KEY_SIZE) &&
+            (requestKeySz != AES_192_KEY_SIZE) &&
+            (requestKeySz != AES_256_KEY_SIZE)) {
+            ret = WH_ERROR_BADARGS;
+        }
+        else {
+            memcpy(outKey, requestKey, requestKeySz);
+            *outKeyLen = requestKeySz;
+        }
     }
     else if (!WH_KEYID_ISERASED(clientKeyId)) {
         /* Load key from keystore by ID */
