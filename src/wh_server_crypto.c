@@ -4802,6 +4802,21 @@ static int _CmacInitForKey(Cmac* cmac, const uint8_t* key, uint32_t keyLen,
                           devId);
 }
 
+/* wc_CmacFree() clears the type, so a typed cmac was set up and not yet freed.
+ * cmac must start zeroed. */
+static int _CmacCleanup(Cmac* cmac)
+{
+    int ret = 0;
+
+    if (cmac->type != WC_CMAC_NONE) {
+        ret = wc_CmacFree(cmac);
+    }
+    else {
+        wc_ForceZero(cmac, sizeof(*cmac));
+    }
+    return ret;
+}
+
 static int _HandleCmac(whServerContext* ctx, uint16_t magic, int devId,
                        uint16_t seq, const void* cryptoDataIn, uint16_t inSize,
                        void* cryptoDataOut, uint16_t* outSize)
@@ -4853,6 +4868,8 @@ static int _HandleCmac(whServerContext* ctx, uint16_t magic, int devId,
     uint32_t tmpKeyLen = sizeof(tmpKey);
     Cmac    cmac[1];
     whKeyId  portKey = WH_KEYID_ERASED;
+
+    memset(cmac, 0, sizeof(cmac));
 
     /* Resolve the key to use */
     ret = _CmacResolveKey(ctx, devId, key, req.keySz, req.keyId, tmpKey,
@@ -4926,6 +4943,12 @@ static int _HandleCmac(whServerContext* ctx, uint16_t magic, int devId,
         }
     }
 
+    if (ret == 0) {
+        ret = _CmacCleanup(cmac);
+    }
+    else {
+        (void)_CmacCleanup(cmac);
+    }
     if (ret == 0) {
         ret = wh_MessageCrypto_TranslateCmacAesResponse(magic, &res,
                                                         cryptoDataOut);
@@ -10648,6 +10671,8 @@ static int _HandleCmacDma(whServerContext* ctx, uint16_t magic, int devId,
     Cmac    cmac[1];
     whKeyId  portKey = WH_KEYID_ERASED;
 
+    memset(cmac, 0, sizeof(cmac));
+
     /* Oneshot fast path: DMA input only (no inline), output requested. The
      * streaming protocol never produces outSz>0 with DMA input (Final is
      * inline-only), so this branch is only taken by CmacGenerateDma. */
@@ -10771,6 +10796,12 @@ static int _HandleCmacDma(whServerContext* ctx, uint16_t magic, int devId,
         }
     }
 
+    if (ret == 0) {
+        ret = _CmacCleanup(cmac);
+    }
+    else {
+        (void)_CmacCleanup(cmac);
+    }
     if (ret == 0) {
         ret = wh_MessageCrypto_TranslateCmacAesDmaResponse(
             magic, &res, (whMessageCrypto_CmacAesDmaResponse*)cryptoDataOut);
