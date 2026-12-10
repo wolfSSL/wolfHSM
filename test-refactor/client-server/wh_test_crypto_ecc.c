@@ -2674,6 +2674,87 @@ static int _whTest_CryptoEccExportPublicKeyDma(whClientContext* ctx)
 }
 #endif /* WOLFHSM_CFG_DMA */
 
+/* An ECC request asking to evict its key must not evict a cached key that is
+ * protected against eviction. The client API only asks for eviction of keys it
+ * imported itself, so the request is built by hand. */
+static int _whTest_CryptoEccEvictNondestroyable(whClientContext* ctx)
+{
+    int      ret;
+    int      rc        = 0;
+    whKeyId  keyId     = WH_KEYID_ERASED;
+    uint8_t* data      = (uint8_t*)wh_CommClient_GetDataPtr(ctx->comm);
+    uint16_t respGroup = 0;
+    uint16_t action    = 0;
+    uint16_t size      = 0;
+    uint8_t  exported[ECC_BUFSIZE];
+    uint16_t exportedSz = sizeof(exported);
+    whMessageCrypto_GenericRequestHeader* hdr =
+        (whMessageCrypto_GenericRequestHeader*)data;
+    whMessageCrypto_EccMakePubRequest* req =
+        (whMessageCrypto_EccMakePubRequest*)(hdr + 1);
+
+    ret =
+        wh_Client_EccMakeCacheKey(ctx, TEST_ECC_KEYSIZE, TEST_ECC_CURVE_ID,
+                                  &keyId, WH_NVM_FLAGS_NONDESTROYABLE, 0, NULL);
+    if (ret != 0) {
+        WH_ERROR_PRINT("Failed to cache NONDESTROYABLE ECC key %d\n", ret);
+        return ret;
+    }
+
+    memset(data, 0, sizeof(*hdr) + sizeof(*req));
+    hdr->algoType = WC_PK_TYPE_EC_MAKE_PUB;
+    hdr->affinity = ctx->cryptoAffinity;
+    req->options  = WH_MESSAGE_CRYPTO_ECCMAKEPUB_OPTIONS_EVICT;
+    req->keyId    = keyId;
+    ret = wh_Client_SendRequest(ctx, WH_MESSAGE_GROUP_CRYPTO, WC_ALGO_TYPE_PK,
+                                sizeof(*hdr) + sizeof(*req), data);
+    if (ret == 0) {
+        do {
+            ret = wh_Client_RecvResponse(ctx, &respGroup, &action, &size,
+                                         WOLFHSM_CFG_COMM_DATA_LEN, data);
+        } while (ret == WH_ERROR_NOTREADY);
+    }
+    if (ret == 0) {
+        if (size < sizeof(whMessageCrypto_GenericResponseHeader)) {
+            ret = WH_ERROR_ABORTED;
+        }
+        else {
+            rc = ((whMessageCrypto_GenericResponseHeader*)data)->rc;
+        }
+    }
+    if (ret == 0 && rc != 0) {
+        WH_ERROR_PRINT("EccMakePub with EVICT returned %d\n", rc);
+        ret = WH_TEST_FAIL;
+    }
+
+    /* The key must still be in the cache */
+    if (ret == 0) {
+        ret = wh_Client_KeyExport(ctx, keyId, NULL, 0, exported, &exportedSz);
+        if (ret != 0) {
+            WH_ERROR_PRINT("NONDESTROYABLE ECC key evicted by request: %d\n",
+                           ret);
+        }
+    }
+
+    /* NONDESTROYABLE still allows re-caching: drop the flag, then evict */
+    if (!WH_KEYID_ISERASED(keyId)) {
+        int cleanup =
+            wh_Client_EccMakeCacheKey(ctx, TEST_ECC_KEYSIZE, TEST_ECC_CURVE_ID,
+                                      &keyId, WH_NVM_FLAGS_NONE, 0, NULL);
+        if (cleanup == 0) {
+            cleanup = wh_Client_KeyEvict(ctx, keyId);
+        }
+        if (ret == 0) {
+            ret = cleanup;
+        }
+    }
+
+    if (ret == 0) {
+        WH_TEST_PRINT("ECC EVICT NONDESTROYABLE SUCCESS\n");
+    }
+    return ret;
+}
+
 int whTest_Crypto_Ecc(whClientContext* ctx)
 {
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEcc(ctx));
@@ -2681,6 +2762,7 @@ int whTest_Crypto_Ecc(whClientContext* ctx)
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccExportPublicKey(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccCacheKeyAndExportPublic(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccMakeCacheKeyArgs(ctx));
+    WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccEvictNondestroyable(ctx));
 #if !defined(NO_ECC_MAKE_PUB) && defined(WH_TEST_ECC_LOCAL_KEYGEN)
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccMakePub(ctx));
 #endif /* !NO_ECC_MAKE_PUB && WH_TEST_ECC_LOCAL_KEYGEN */

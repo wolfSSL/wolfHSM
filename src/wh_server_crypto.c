@@ -1510,6 +1510,15 @@ int wh_Server_XmssKeyCacheExport(whServerContext* ctx, whKeyId keyId,
 /** Request/Response Handling functions */
 
 #ifdef HAVE_ECC
+/* Client-requested cleanup must use the same policy as key eviction. */
+static void _EccEvictKeyChecked(whServerContext* ctx, whKeyId keyId)
+{
+    if (WH_SERVER_NVM_LOCK(ctx) == WH_ERROR_OK) {
+        (void)wh_Server_KeystoreEvictKeyChecked(ctx, keyId);
+        (void)WH_SERVER_NVM_UNLOCK(ctx);
+    }
+}
+
 static int _HandleEccKeyGen(whServerContext* ctx, uint16_t magic, int devId,
                             const void* cryptoDataIn, uint16_t inSize,
                             void* cryptoDataOut, uint16_t* outSize)
@@ -1722,11 +1731,11 @@ static int _HandleEccSharedSecret(whServerContext* ctx, uint16_t magic,
     }
     if (evict_pub) {
         /* User requested to evict from cache, even if the call failed */
-        _CryptoEvictKeyLocked(ctx, pub_key_id);
+        _EccEvictKeyChecked(ctx, pub_key_id);
     }
     if (evict_prv) {
         /* User requested to evict from cache, even if the call failed */
-        _CryptoEvictKeyLocked(ctx, prv_key_id);
+        _EccEvictKeyChecked(ctx, prv_key_id);
     }
     if (ret == 0) {
         whMessageCrypto_EcdhResponse res;
@@ -1813,7 +1822,7 @@ static int _HandleEccSign(whServerContext* ctx, uint16_t magic, int devId,
     }
     if (evict != 0) {
         /* typecasting to void so that not overwrite ret */
-        _CryptoEvictKeyLocked(ctx, key_id);
+        _EccEvictKeyChecked(ctx, key_id);
     }
     if (ret == 0) {
         whMessageCrypto_EccSignResponse res;
@@ -1916,7 +1925,7 @@ static int _HandleEccVerify(whServerContext* ctx, uint16_t magic, int devId,
 
     if (evict != 0) {
         /* User requested to evict from cache, even if the call failed */
-        _CryptoEvictKeyLocked(ctx, key_id);
+        _EccEvictKeyChecked(ctx, key_id);
     }
     if (ret == 0) {
         res.pubSz = pub_size;
@@ -1991,7 +2000,7 @@ static int _HandleEccMakePub(whServerContext* ctx, uint16_t magic, int devId,
 
     if (evict != 0) {
         /* User requested to evict from cache, even if the call failed */
-        (void)wh_Server_KeystoreEvictKey(ctx, key_id);
+        _EccEvictKeyChecked(ctx, key_id);
     }
     if (ret == 0) {
         res.pubSz = pub_size;
@@ -2087,7 +2096,7 @@ static int _HandleEccCheckPubKey(whServerContext* ctx, uint16_t magic,
 
     if (evict != 0) {
         /* User requested to evict from cache, even if the call failed */
-        (void)wh_Server_KeystoreEvictKey(ctx, key_id);
+        _EccEvictKeyChecked(ctx, key_id);
     }
     /* The validation verdict itself travels in the response header rc, which
      * is what wolfCrypt's crypto callback contract expects. */
