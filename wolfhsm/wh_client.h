@@ -898,7 +898,8 @@ int wh_Client_KeyExportPublicRequest(whClientContext* c, whKeyId keyId,
  * @param[out] out Buffer receiving the public-only DER.
  * @param[in,out] outSz In: size of out. Out: bytes written.
  * @return int Returns 0 on success, WH_ERROR_NOTREADY if no response is
- *             available, or a negative error code on failure.
+ *             available, WH_ERROR_NOSPACE if the public DER does not fit the
+ *             comm buffer, or a negative error code on failure.
  */
 int wh_Client_KeyExportPublicResponse(whClientContext* c, uint8_t* label,
                                       uint16_t labelSz, uint8_t* out,
@@ -1290,7 +1291,11 @@ int wh_Client_KeyExportPublicDmaRequest(whClientContext* c, whKeyId keyId,
  * @param[out] outSz Receives the number of public-DER bytes the server
  *                   wrote into the client buffer.
  * @return int Returns 0 on success, WH_ERROR_NOTREADY if the response is
- *             not yet available, or a negative error code on failure.
+ *             not yet available, WH_ERROR_NOSPACE if the client buffer is
+ *             smaller than the public DER, WH_ERROR_BUFFER_SIZE if the DER
+ *             does not fit the server comm buffer and the server uses a
+ *             custom DMA client copy callback, or a negative error code on
+ *             failure.
  */
 int wh_Client_KeyExportPublicDmaResponse(whClientContext* c, uint8_t* label,
                                          uint16_t labelSz, uint16_t* outSz);
@@ -1306,7 +1311,8 @@ int wh_Client_KeyExportPublicDmaResponse(whClientContext* c, uint8_t* label,
  * @param[out] label Optional buffer to receive the cached key's label.
  * @param[in] labelSz Size of label buffer.
  * @param[out] outSz Receives the number of public-DER bytes written.
- * @return int Returns 0 on success, or a negative error code on failure.
+ * @return int Returns 0 on success, or a negative error code on failure,
+ *             including those of wh_Client_KeyExportPublicDmaResponse().
  */
 int wh_Client_KeyExportPublicDma(whClientContext* c, whKeyId keyId,
                                  uint16_t algo, void* keyAddr,

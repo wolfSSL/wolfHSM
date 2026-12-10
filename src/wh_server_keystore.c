@@ -464,6 +464,15 @@ static int _MarkKeyCommitted(whKeyCacheContext* ctx, whKeyId keyId,
     return ret;
 }
 
+/* The DER encoders report a short output buffer as BUFFER_E */
+static WC_MAYBE_UNUSED int _PublicDerError(int pubRet)
+{
+    if (pubRet == BUFFER_E) {
+        return WH_ERROR_NOSPACE;
+    }
+    return (pubRet == 0) ? WH_ERROR_ABORTED : pubRet;
+}
+
 #ifndef NO_RSA
 static int _ExportRsaPublicKey(whServerContext* server, whKeyId keyId,
     uint8_t* out, uint16_t* outSz)
@@ -483,7 +492,7 @@ static int _ExportRsaPublicKey(whServerContext* server, whKeyId keyId,
                 *outSz = (uint16_t)pub_ret;
             }
             else {
-                ret = (pub_ret == 0) ? WH_ERROR_ABORTED : pub_ret;
+                ret = _PublicDerError(pub_ret);
             }
         }
         wc_FreeRsaKey(key);
@@ -529,7 +538,7 @@ static int _ExportEccPublicKey(whServerContext* server, whKeyId keyId,
                 *outSz = (uint16_t)pub_ret;
             }
             else {
-                ret = (pub_ret == 0) ? WH_ERROR_ABORTED : pub_ret;
+                ret = _PublicDerError(pub_ret);
             }
         }
         wc_ecc_free(key);
@@ -557,7 +566,7 @@ static int _ExportEd25519PublicKey(whServerContext* server, whKeyId keyId,
                 *outSz = (uint16_t)pub_ret;
             }
             else {
-                ret = (pub_ret == 0) ? WH_ERROR_ABORTED : pub_ret;
+                ret = _PublicDerError(pub_ret);
             }
         }
         wc_ed25519_free(key);
@@ -585,7 +594,7 @@ static int _ExportMldsaPublicKey(whServerContext* server, whKeyId keyId,
                 *outSz = (uint16_t)pub_ret;
             }
             else {
-                ret = (pub_ret == 0) ? WH_ERROR_ABORTED : pub_ret;
+                ret = _PublicDerError(pub_ret);
             }
         }
         wc_MlDsaKey_Free(key);
@@ -613,7 +622,7 @@ static int _ExportSlhDsaPublicKey(whServerContext* server, whKeyId keyId,
                 *outSz = (uint16_t)pub_ret;
             }
             else {
-                ret = (pub_ret == 0) ? WH_ERROR_ABORTED : pub_ret;
+                ret = _PublicDerError(pub_ret);
             }
         }
         wc_SlhDsaKey_Free(key);
@@ -641,7 +650,7 @@ static int _ExportCurve25519PublicKey(whServerContext* server, whKeyId keyId,
                 *outSz = (uint16_t)pub_ret;
             }
             else {
-                ret = (pub_ret == 0) ? WH_ERROR_ABORTED : pub_ret;
+                ret = _PublicDerError(pub_ret);
             }
         }
         wc_curve25519_free(key);
@@ -753,6 +762,69 @@ static int _ExportXmssPublicKey(whServerContext* server, whKeyId keyId,
     return ret;
 }
 #endif /* WOLFSSL_HAVE_XMSS */
+
+static int _ExportPublicKeyByAlgo(whServerContext* server, uint16_t algo,
+                                  whKeyId keyId, uint8_t* out, uint16_t* outSz)
+{
+    int ret;
+
+    (void)server;
+    (void)keyId;
+    (void)out;
+    (void)outSz;
+
+    switch (algo) {
+#ifndef NO_RSA
+        case WH_KEY_ALGO_RSA:
+            ret = _ExportRsaPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* !NO_RSA */
+#ifdef HAVE_ECC
+        case WH_KEY_ALGO_ECC:
+            ret = _ExportEccPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* HAVE_ECC */
+#ifdef HAVE_ED25519
+        case WH_KEY_ALGO_ED25519:
+            ret = _ExportEd25519PublicKey(server, keyId, out, outSz);
+            break;
+#endif /* HAVE_ED25519 */
+#if defined(WOLFSSL_HAVE_MLDSA) && defined(WOLFSSL_MLDSA_PUBLIC_KEY)
+        case WH_KEY_ALGO_MLDSA:
+            ret = _ExportMldsaPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* WOLFSSL_HAVE_MLDSA && WOLFSSL_MLDSA_PUBLIC_KEY */
+#ifdef WOLFSSL_HAVE_SLHDSA
+        case WH_KEY_ALGO_SLHDSA:
+            ret = _ExportSlhDsaPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* WOLFSSL_HAVE_SLHDSA */
+#ifdef HAVE_CURVE25519
+        case WH_KEY_ALGO_CURVE25519:
+            ret = _ExportCurve25519PublicKey(server, keyId, out, outSz);
+            break;
+#endif /* HAVE_CURVE25519 */
+#ifdef WOLFSSL_HAVE_MLKEM
+        case WH_KEY_ALGO_MLKEM:
+            ret = _ExportMlkemPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* WOLFSSL_HAVE_MLKEM */
+#ifdef WOLFSSL_HAVE_LMS
+        case WH_KEY_ALGO_LMS:
+            ret = _ExportLmsPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* WOLFSSL_HAVE_LMS */
+#ifdef WOLFSSL_HAVE_XMSS
+        case WH_KEY_ALGO_XMSS:
+            ret = _ExportXmssPublicKey(server, keyId, out, outSz);
+            break;
+#endif /* WOLFSSL_HAVE_XMSS */
+        default:
+            ret = WH_ERROR_BADARGS;
+            break;
+    }
+    return ret;
+}
 
 int wh_Server_KeystoreGetUniqueId(whServerContext* server, whNvmId* inout_id)
 {
@@ -2999,6 +3071,10 @@ int wh_Server_HandleKeyRequest(whServerContext* server, uint16_t magic,
             uint8_t*                                  stage;
             uint16_t                                  stageMax;
             uint16_t                                  der_len   = 0;
+            void*                                     clientOut = NULL;
+            uint16_t                                  clientSz;
+            int                                       useStage;
+            int                                       postRet;
 
             /* translate request */
             (void)wh_MessageKeystore_TranslateExportPublicDmaRequest(
@@ -3024,84 +3100,72 @@ int wh_Server_HandleKeyRequest(whServerContext* server, uint16_t magic,
                                                        &cacheBuf, &cacheMeta);
                 }
                 (void)cacheBuf;
-                (void)stage;
-                (void)stageMax;
 
                 if (ret == WH_ERROR_OK) {
-                    switch (req.algo) {
-#ifndef NO_RSA
-                        case WH_KEY_ALGO_RSA:
-                            ret = _ExportRsaPublicKey(server, serverKeyId,
-                                                      stage, &stageMax);
-                            break;
-#endif /* !NO_RSA */
-#ifdef HAVE_ECC
-                        case WH_KEY_ALGO_ECC:
-                            ret = _ExportEccPublicKey(server, serverKeyId,
-                                                      stage, &stageMax);
-                            break;
-#endif /* HAVE_ECC */
-#ifdef HAVE_ED25519
-                        case WH_KEY_ALGO_ED25519:
-                            ret = _ExportEd25519PublicKey(server, serverKeyId,
-                                                      stage, &stageMax);
-                            break;
-#endif /* HAVE_ED25519 */
-#if defined(WOLFSSL_HAVE_MLDSA) && defined(WOLFSSL_MLDSA_PUBLIC_KEY)
-                        case WH_KEY_ALGO_MLDSA:
-                            ret = _ExportMldsaPublicKey(server, serverKeyId,
-                                                      stage, &stageMax);
-                            break;
-#endif /* WOLFSSL_HAVE_MLDSA && WOLFSSL_MLDSA_PUBLIC_KEY */
-#ifdef WOLFSSL_HAVE_SLHDSA
-                        case WH_KEY_ALGO_SLHDSA:
-                            ret = _ExportSlhDsaPublicKey(server, serverKeyId,
-                                                         stage, &stageMax);
-                            break;
-#endif /* WOLFSSL_HAVE_SLHDSA */
-#ifdef HAVE_CURVE25519
-                        case WH_KEY_ALGO_CURVE25519:
-                            ret = _ExportCurve25519PublicKey(server, serverKeyId,
-                                                      stage, &stageMax);
-                            break;
-#endif /* HAVE_CURVE25519 */
-#ifdef WOLFSSL_HAVE_MLKEM
-                        case WH_KEY_ALGO_MLKEM:
-                            ret = _ExportMlkemPublicKey(server, serverKeyId,
-                                                        stage, &stageMax);
-                            break;
-#endif /* WOLFSSL_HAVE_MLKEM */
-#ifdef WOLFSSL_HAVE_LMS
-                        case WH_KEY_ALGO_LMS:
-                            ret = _ExportLmsPublicKey(server, serverKeyId,
-                                                      stage, &stageMax);
-                            break;
-#endif /* WOLFSSL_HAVE_LMS */
-#ifdef WOLFSSL_HAVE_XMSS
-                        case WH_KEY_ALGO_XMSS:
-                            ret = _ExportXmssPublicKey(server, serverKeyId,
-                                                       stage, &stageMax);
-                            break;
-#endif /* WOLFSSL_HAVE_XMSS */
-                        default:
-                            ret = WH_ERROR_BADARGS;
-                            break;
+                    useStage = (req.key.sz <= stageMax);
+#ifdef WOLFHSM_CFG_DMA_CUSTOM_CLIENT_COPY
+                    /* A custom copy callback rules out encoding into client
+                     * memory */
+                    if (server->dma.memCopyCb != NULL) {
+                        useStage = 1;
                     }
-                }
-                if (ret == WH_ERROR_OK) {
-                    der_len = stageMax;
-                }
-
-                /* Confirm client buffer is big enough, then DMA. */
-                if (ret == WH_ERROR_OK) {
-                    if ((uint64_t)der_len > req.key.sz) {
-                        ret = WH_ERROR_NOSPACE;
+#endif
+                    if (useStage) {
+                        der_len = stageMax;
+                        ret     = _ExportPublicKeyByAlgo(
+                            server, req.algo, serverKeyId, stage, &der_len);
+                        if (ret == WH_ERROR_OK) {
+                            if ((uint64_t)der_len > req.key.sz) {
+                                ret = WH_ERROR_NOSPACE;
+                            }
+                            else {
+                                ret = whServerDma_CopyToClient(
+                                    server, req.key.addr, stage, der_len,
+                                    (whServerDmaFlags){0});
+                                if (ret != WH_ERROR_OK) {
+                                    resp.dmaAddrStatus.badAddr.addr =
+                                        req.key.addr;
+                                    resp.dmaAddrStatus.badAddr.sz = req.key.sz;
+                                }
+                            }
+                        }
+                        else if ((ret == WH_ERROR_NOSPACE) &&
+                                 (req.key.sz > stageMax)) {
+                            ret = WH_ERROR_BUFFER_SIZE;
+                        }
                     }
                     else {
-                        ret = whServerDma_CopyToClient(
-                            server, req.key.addr, stage, der_len,
+                        clientSz = (req.key.sz > UINT16_MAX)
+                                       ? UINT16_MAX
+                                       : (uint16_t)req.key.sz;
+                        der_len  = clientSz;
+                        ret      = wh_Server_DmaProcessClientAddress(
+                            server, (uintptr_t)req.key.addr, &clientOut,
+                            clientSz, WH_DMA_OPER_CLIENT_WRITE_PRE,
                             (whServerDmaFlags){0});
-                        if (ret != WH_ERROR_OK) {
+                        if (ret == WH_ERROR_OK) {
+                            /* The DER encoders treat a NULL buffer as a size
+                             * query */
+                            if (clientOut == NULL) {
+                                ret = WH_ERROR_BADARGS;
+                            }
+                            else {
+                                ret = _ExportPublicKeyByAlgo(
+                                    server, req.algo, serverKeyId,
+                                    (uint8_t*)clientOut, &der_len);
+                            }
+                            postRet = wh_Server_DmaProcessClientAddress(
+                                server, (uintptr_t)req.key.addr, &clientOut,
+                                clientSz, WH_DMA_OPER_CLIENT_WRITE_POST,
+                                (whServerDmaFlags){0});
+                            if ((ret == WH_ERROR_OK) &&
+                                (postRet != WH_ERROR_OK)) {
+                                ret                             = postRet;
+                                resp.dmaAddrStatus.badAddr.addr = req.key.addr;
+                                resp.dmaAddrStatus.badAddr.sz   = req.key.sz;
+                            }
+                        }
+                        else {
                             resp.dmaAddrStatus.badAddr.addr = req.key.addr;
                             resp.dmaAddrStatus.badAddr.sz   = req.key.sz;
                         }
@@ -3243,70 +3307,9 @@ int wh_Server_HandleKeyRequest(whServerContext* server, uint16_t magic,
                     ret = wh_Server_KeystoreFreshenKey(server, serverKeyId,
                                                        &cacheBuf, &cacheMeta);
                 }
-                /* out/max_der may be unused if no PK algos are compiled in */
-                (void)out;
-                (void)max_der;
-
                 if (ret == WH_ERROR_OK) {
-                    switch (req.algo) {
-#ifndef NO_RSA
-                        case WH_KEY_ALGO_RSA:
-                            ret = _ExportRsaPublicKey(server, serverKeyId,
-                                                      out, &max_der);
-                            break;
-#endif /* !NO_RSA */
-#ifdef HAVE_ECC
-                        case WH_KEY_ALGO_ECC:
-                            ret = _ExportEccPublicKey(server, serverKeyId,
-                                                      out, &max_der);
-                            break;
-#endif /* HAVE_ECC */
-#ifdef HAVE_ED25519
-                        case WH_KEY_ALGO_ED25519:
-                            ret = _ExportEd25519PublicKey(server, serverKeyId,
-                                                      out, &max_der);
-                            break;
-#endif /* HAVE_ED25519 */
-#if defined(WOLFSSL_HAVE_MLDSA) && defined(WOLFSSL_MLDSA_PUBLIC_KEY)
-                        case WH_KEY_ALGO_MLDSA:
-                            ret = _ExportMldsaPublicKey(server, serverKeyId,
-                                                        out, &max_der);
-                            break;
-#endif /* WOLFSSL_HAVE_MLDSA && WOLFSSL_MLDSA_PUBLIC_KEY */
-#ifdef WOLFSSL_HAVE_SLHDSA
-                        case WH_KEY_ALGO_SLHDSA:
-                            ret = _ExportSlhDsaPublicKey(server, serverKeyId,
-                                                         out, &max_der);
-                            break;
-#endif /* WOLFSSL_HAVE_SLHDSA */
-#ifdef HAVE_CURVE25519
-                        case WH_KEY_ALGO_CURVE25519:
-                            ret = _ExportCurve25519PublicKey(server,
-                                    serverKeyId, out, &max_der);
-                            break;
-#endif /* HAVE_CURVE25519 */
-#ifdef WOLFSSL_HAVE_MLKEM
-                        case WH_KEY_ALGO_MLKEM:
-                            ret = _ExportMlkemPublicKey(server, serverKeyId,
-                                                        out, &max_der);
-                            break;
-#endif /* WOLFSSL_HAVE_MLKEM */
-#ifdef WOLFSSL_HAVE_LMS
-                        case WH_KEY_ALGO_LMS:
-                            ret = _ExportLmsPublicKey(server, serverKeyId,
-                                                      out, &max_der);
-                            break;
-#endif /* WOLFSSL_HAVE_LMS */
-#ifdef WOLFSSL_HAVE_XMSS
-                        case WH_KEY_ALGO_XMSS:
-                            ret = _ExportXmssPublicKey(server, serverKeyId,
-                                                       out, &max_der);
-                            break;
-#endif /* WOLFSSL_HAVE_XMSS */
-                        default:
-                            ret = WH_ERROR_BADARGS;
-                            break;
-                    }
+                    ret = _ExportPublicKeyByAlgo(server, req.algo, serverKeyId,
+                                                 out, &max_der);
                 }
                 if (ret == WH_ERROR_OK) {
                     der_len = max_der;
