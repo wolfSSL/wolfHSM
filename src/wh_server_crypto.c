@@ -4507,6 +4507,15 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
         WH_DEBUG_VERBOSE_HEXDUMP("[AesGcm] Key ", key, keyLen);
     }
     else if (ret == WH_ERROR_OK && keyLen == 0) {
+        /* Decryption may write to client memory before the tag is checked,
+         * so after a failure out may hold unauthenticated data: the keystream
+         * for the client's IV. Decryption therefore also needs encrypt
+         * usage */
+        whNvmFlags usage =
+            (enc != 0)
+                ? WH_NVM_FLAGS_USAGE_ENCRYPT
+                : (WH_NVM_FLAGS_USAGE_ENCRYPT | WH_NVM_FLAGS_USAGE_DECRYPT);
+
         /* Handle keyId-based keys if no direct key was provided */
         keyId = wh_KeyId_TranslateFromClient(WH_KEYTYPE_CRYPTO,
                                              ctx->comm->client_id, req.keyId);
@@ -4516,10 +4525,8 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
             /* Port key: by reference, or the bytes of a by-value key */
             uint32_t cachedKeyLen = sizeof(cachedKey);
 
-            ret = _PortKeyResolve(ctx, devId, keyId,
-                                  req.enc != 0 ? WH_NVM_FLAGS_USAGE_ENCRYPT
-                                               : WH_NVM_FLAGS_USAGE_DECRYPT,
-                                  &portKey, cachedKey, &cachedKeyLen);
+            ret = _PortKeyResolve(ctx, devId, keyId, usage, &portKey, cachedKey,
+                                  &cachedKeyLen);
             if ((ret == WH_ERROR_OK) && (portKey == WH_KEYID_ERASED)) {
                 key    = cachedKey;
                 keyLen = cachedKeyLen;
@@ -4530,11 +4537,8 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
              * usage policy against the same locked snapshot that is read. The
              * crypto below then runs entirely on the private copy. */
             uint32_t cachedKeyLen = sizeof(cachedKey);
-            ret                   = wh_Server_KeystoreReadKeyEnforce(
-                ctx, keyId,
-                enc != 0 ? WH_NVM_FLAGS_USAGE_ENCRYPT
-                                           : WH_NVM_FLAGS_USAGE_DECRYPT,
-                keyMeta, cachedKey, &cachedKeyLen);
+            ret = wh_Server_KeystoreReadKeyEnforce(ctx, keyId, usage, keyMeta,
+                                                   cachedKey, &cachedKeyLen);
             if (ret == WH_ERROR_OK) {
                 key    = cachedKey;
                 keyLen = keyMeta->len;

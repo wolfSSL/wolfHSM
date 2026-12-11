@@ -2006,6 +2006,11 @@ int wh_Client_AesGcm(whClientContext* ctx,
  * data and stores the result in the output buffer using direct memory access
  * when communicating with the wolfHSM server.
  *
+ * Decryption may write to out before the tag is checked, so after a failure
+ * out may hold unauthenticated data. For that reason, to decrypt, a key
+ * referenced by key ID needs both WH_NVM_FLAGS_USAGE_ENCRYPT and
+ * WH_NVM_FLAGS_USAGE_DECRYPT.
+ *
  * @param[in] ctx Pointer to the wolfHSM client context.
  * @param[in] aes Pointer to the AES structure.
  * @param[in] enc 1 for encrypt, 0 for decrypt.
@@ -2096,8 +2101,9 @@ int wh_Client_AesGcmResponse(whClientContext* ctx, Aes* aes, uint8_t* out,
  *
  * Performs PRE address translation for the input and output buffers, stashes
  * the translated addresses in ctx->dma.asyncCtx.aes for POST cleanup, and
- * sends the DMA request to the server. Does NOT wait for a reply. The IV,
- * auth tag (for decrypt), and key are passed inline. AAD up to
+ * sends the DMA request to the server. Does NOT wait for a reply. Key usage is
+ * as for wh_Client_AesGcmDma(). The IV, auth tag (for decrypt), and key are
+ * passed inline. AAD up to
  * WOLFHSM_CFG_DMA_INLINE_AAD_MAX_SIZE bytes is copied inline, while larger AAD
  * is address-translated and cleaned up like the other buffers. Caller must
  * keep in, out, and authin valid until the matching

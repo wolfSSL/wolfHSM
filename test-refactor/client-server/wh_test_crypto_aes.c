@@ -682,6 +682,110 @@ static int whTest_CryptoAesGcmResCapacity(whClientContext* ctx)
 }
 #endif /* HAVE_AESGCM && WOLFHSM_CFG_TEST_POSIX */
 
+#if defined(HAVE_AESGCM) && defined(WOLFHSM_CFG_DMA) && \
+    !defined(WOLFHSM_CFG_DMA_REQUIRE_ALIGNED_PADDED_OUTPUT)
+/* Decrypt one AES-GCM block with a key cached with flags, over DMA if dma is
+ * set */
+static int _AesGcmDecryptWithFlags(whClientContext* ctx, whNvmFlags flags,
+                                   int dma, const uint8_t* key, uint32_t keyLen,
+                                   const uint8_t* iv, uint32_t ivLen,
+                                   const uint8_t* in, const uint8_t* tag,
+                                   uint8_t* out)
+{
+    Aes     aes[1];
+    whKeyId keyId = WH_KEYID_ERASED;
+    int     ret;
+
+    ret =
+        wh_Client_KeyCache(ctx, flags, NULL, 0, (uint8_t*)key, keyLen, &keyId);
+    if (ret == 0) {
+        ret = wc_AesInit(aes, NULL, (dma != 0) ? WH_DEV_ID_DMA : WH_DEV_ID);
+        if (ret == 0) {
+            ret = wh_Client_AesSetKeyId(aes, keyId);
+            if ((ret == 0) && (dma != 0)) {
+                ret = wh_Client_AesGcmDma(ctx, aes, 0, in, AES_BLOCK_SIZE, iv,
+                                          ivLen, NULL, 0, tag, NULL,
+                                          AES_BLOCK_SIZE, out);
+            }
+            else if (ret == 0) {
+                ret =
+                    wh_Client_AesGcm(ctx, aes, 0, in, AES_BLOCK_SIZE, iv, ivLen,
+                                     NULL, 0, tag, NULL, AES_BLOCK_SIZE, out);
+            }
+            wc_AesFree(aes);
+        }
+        (void)wh_Client_KeyEvict(ctx, keyId);
+    }
+    return ret;
+}
+
+/* AES-GCM decryption over DMA needs both ENCRYPT and DECRYPT, since it may
+ * write unauthenticated data to client memory. Without DMA, DECRYPT is
+ * enough */
+static int _whTest_AesGcmDmaDecryptUsage(whClientContext* ctx,
+                                         const uint8_t* key, uint32_t keyLen,
+                                         const uint8_t* plaintext)
+{
+    static const whNvmFlags both[] = {WH_NVM_FLAGS_USAGE_ENCRYPT |
+                                          WH_NVM_FLAGS_USAGE_DECRYPT,
+                                      WH_NVM_FLAGS_USAGE_ANY};
+    const uint8_t           iv[12] = {0};
+    uint8_t                 cipher[AES_BLOCK_SIZE];
+    uint8_t                 tag[AES_BLOCK_SIZE];
+    uint8_t                 out[AES_BLOCK_SIZE];
+    Aes                     aes[1];
+    whKeyId                 keyId = WH_KEYID_ERASED;
+    size_t                  i;
+    int                     ret;
+
+    ret = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_ENCRYPT, NULL, 0,
+                             (uint8_t*)key, keyLen, &keyId);
+    if (ret == 0) {
+        ret = wc_AesInit(aes, NULL, WH_DEV_ID_DMA);
+        if (ret == 0) {
+            ret = wh_Client_AesSetKeyId(aes, keyId);
+            if (ret == 0) {
+                ret = wh_Client_AesGcmDma(ctx, aes, 1, plaintext,
+                                          AES_BLOCK_SIZE, iv, sizeof(iv), NULL,
+                                          0, NULL, tag, sizeof(tag), cipher);
+            }
+            wc_AesFree(aes);
+        }
+        (void)wh_Client_KeyEvict(ctx, keyId);
+    }
+    if (ret != 0) {
+        WH_ERROR_PRINT("AES-GCM DMA enc: got %d\n", ret);
+        return ret;
+    }
+
+    /* DECRYPT alone decrypts a valid ciphertext without DMA */
+    memset(out, 0, sizeof(out));
+    ret = _AesGcmDecryptWithFlags(ctx, WH_NVM_FLAGS_USAGE_DECRYPT, 0, key,
+                                  keyLen, iv, sizeof(iv), cipher, tag, out);
+    WH_TEST_ASSERT_RETURN(ret == 0);
+    WH_TEST_ASSERT_RETURN(memcmp(out, plaintext, sizeof(out)) == 0);
+
+    /* but not over DMA */
+    ret = _AesGcmDecryptWithFlags(ctx, WH_NVM_FLAGS_USAGE_DECRYPT, 1, key,
+                                  keyLen, iv, sizeof(iv), cipher, tag, out);
+    WH_TEST_ASSERT_RETURN(ret == WH_ERROR_USAGE);
+
+    /* ENCRYPT | DECRYPT, and ANY, decrypt over DMA */
+    for (i = 0; i < sizeof(both) / sizeof(both[0]); i++) {
+        memset(out, 0, sizeof(out));
+        ret = _AesGcmDecryptWithFlags(ctx, both[i], 1, key, keyLen, iv,
+                                      sizeof(iv), cipher, tag, out);
+        if ((ret != 0) || (memcmp(out, plaintext, sizeof(out)) != 0)) {
+            WH_ERROR_PRINT("AES-GCM DMA dec with usage 0x%x: got %d\n",
+                           (unsigned int)both[i], ret);
+            return WH_TEST_FAIL;
+        }
+    }
+    return 0;
+}
+#endif /* HAVE_AESGCM && WOLFHSM_CFG_DMA && \
+          !WOLFHSM_CFG_DMA_REQUIRE_ALIGNED_PADDED_OUTPUT */
+
 int whTest_CryptoAesKeyUsagePolicies(whClientContext* ctx)
 {
     int      ret        = 0;
@@ -1336,6 +1440,11 @@ int whTest_CryptoAesKeyUsagePolicies(whClientContext* ctx)
             wh_Client_KeyEvict(ctx, keyId);
         }
     }
+    if (ret != 0) {
+        goto done;
+    }
+
+    ret = _whTest_AesGcmDmaDecryptUsage(ctx, key, keyLen, plaintext);
     if (ret != 0) {
         goto done;
     }
