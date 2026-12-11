@@ -2037,9 +2037,9 @@ int wh_Client_AesGcmDma(whClientContext* ctx, Aes* aes, int enc,
  *
  * Sends a single AES-GCM request to the server. The key material is read
  * from the Aes struct (set via wc_AesSetKey or wh_Client_AesSetKeyId). The
- * ciphertext, AAD, and decrypt tag (if any) are inlined in the request. Use
- * wh_Client_AesGcmResponse to retrieve the output ciphertext/plaintext and
- * (for encrypt) the auth tag.
+ * input data (plaintext for encryption, ciphertext for decryption), AAD, and
+ * decryption tag are inlined in the request. Use wh_Client_AesGcmResponse to
+ * retrieve the output ciphertext/plaintext and (for encrypt) the auth tag.
  *
  * Contract: at most one outstanding async request may be in flight per
  * whClientContext. The caller MUST call wh_Client_AesGcmResponse before
