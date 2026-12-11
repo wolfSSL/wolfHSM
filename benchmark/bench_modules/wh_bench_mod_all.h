@@ -402,6 +402,34 @@ int wh_Bench_Mod_MlDsa87KeyGenDma(whClientContext*  client,
                                   whBenchOpContext* ctx, int id, void* params);
 
 /*
+ * SLH-DSA benchmark module prototypes (wh_bench_mod_slhdsa.c)
+ */
+#define WH_BENCH_SLHDSA_FN(fn)                            \
+    int wh_Bench_Mod_SlhDsa##fn(whClientContext*  client, \
+                                whBenchOpContext* ctx, int id, void* params)
+#define WH_BENCH_SLHDSA_DECLARE(set)    \
+    WH_BENCH_SLHDSA_FN(set##Sign);      \
+    WH_BENCH_SLHDSA_FN(set##SignDma);   \
+    WH_BENCH_SLHDSA_FN(set##Verify);    \
+    WH_BENCH_SLHDSA_FN(set##VerifyDma); \
+    WH_BENCH_SLHDSA_FN(set##KeyGen);    \
+    WH_BENCH_SLHDSA_FN(set##KeyGenDma);
+
+WH_BENCH_SLHDSA_DECLARE(Shake128s)
+WH_BENCH_SLHDSA_DECLARE(Shake128f)
+WH_BENCH_SLHDSA_DECLARE(Shake192s)
+WH_BENCH_SLHDSA_DECLARE(Shake192f)
+WH_BENCH_SLHDSA_DECLARE(Shake256s)
+WH_BENCH_SLHDSA_DECLARE(Shake256f)
+WH_BENCH_SLHDSA_DECLARE(Sha2128s)
+WH_BENCH_SLHDSA_DECLARE(Sha2128f)
+WH_BENCH_SLHDSA_DECLARE(Sha2192s)
+WH_BENCH_SLHDSA_DECLARE(Sha2192f)
+WH_BENCH_SLHDSA_DECLARE(Sha2256s)
+WH_BENCH_SLHDSA_DECLARE(Sha2256f)
+#undef WH_BENCH_SLHDSA_DECLARE
+
+/*
  * ML-KEM benchmark module prototypes (wh_bench_mod_mlkem.c)
  */
 int wh_Bench_Mod_MlKem512KeyGen(whClientContext* client, whBenchOpContext* ctx,

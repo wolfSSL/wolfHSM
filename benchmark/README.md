@@ -10,7 +10,7 @@ The wolfHSM benchmarks provide a framework for testing and measuring the perform
 - Hash functions (SHA-2, SHA-3)
 - Message Authentication Codes (HMAC, CMAC)
 - Public Key Cryptography (RSA, ECC, Curve25519)
-- Post-Quantum Cryptography (ML-DSA, ML-KEM)
+- Post-Quantum Cryptography (ML-DSA, ML-KEM, SLH-DSA)
 - Basic communication (Echo)
 
 The benchmark system measures the runtime of registered operations, as well as reports the throughput in either operations per second or bytes per second depending on the algorithm.
@@ -115,8 +115,10 @@ The benchmark suite uses standardized data buffers for cryptographic operations.
 You can adjust the number of iterations ran for various types of benchmark operations by overriding the following options:
 
 - `WOLFHSM_CFG_BENCH_CRYPT_ITERS`: Number of iterations for cryptographic operations (symmetric ciphers, HMAC, CMAC, etc.)
-- `WOLFHSM_CFG_BENCH_KG_ITERS`: Number of iterations for key generation operations
-- `WOLFHSM_CFG_BENCH_PK_ITERS`: Number of iterations for public key operations (encrypt/decrypt/sign/verify/shared secret)
+- `WOLFHSM_CFG_BENCH_KG_ITERS`: Number of iterations for key generation operations, except SLH-DSA
+- `WOLFHSM_CFG_BENCH_PK_ITERS`: Number of iterations for public key operations (encrypt/decrypt/sign/verify/shared secret), except SLH-DSA signing
+- `WOLFHSM_CFG_BENCH_SLHDSA_SIGN_ITERS`: Number of iterations for SLH-DSA signing. Defaults to 2
+- `WOLFHSM_CFG_BENCH_SLHDSA_KG_ITERS`: Number of iterations for SLH-DSA key generation. Defaults to 2
 
 #### Algorithm parameters
 
