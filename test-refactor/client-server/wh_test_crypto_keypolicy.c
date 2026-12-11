@@ -402,7 +402,7 @@ static int _whTest_CryptoKeyUsagePolicies(whClientContext* client)
         return ret;
     }
 
-    WH_TEST_PRINT("  Testing CMAC verify without VERIFY flag...\n");
+    WH_TEST_PRINT("  Testing CMAC verify without SIGN flag...\n");
     {
         Cmac    cmac;
         whKeyId cmacKeyId = WH_KEYID_ERASED;
@@ -415,10 +415,9 @@ static int _whTest_CryptoKeyUsagePolicies(whClientContext* client)
             ret = wc_RNG_GenerateBlock(rng, tag, sizeof(tag));
         }
         if (ret == 0) {
-            ret = wh_Client_KeyCache(client, WH_NVM_FLAGS_NONE,
-                                     (uint8_t*)"cmac-no-verify",
-                                     strlen("cmac-no-verify"), key,
-                                     AES_128_KEY_SIZE, &cmacKeyId);
+            ret = wh_Client_KeyCache(
+                client, WH_NVM_FLAGS_NONE, (uint8_t*)"cmac-no-sign",
+                strlen("cmac-no-sign"), key, AES_128_KEY_SIZE, &cmacKeyId);
         }
         if (ret == 0) {
             ret = wc_InitCmac_ex(&cmac, NULL, 0, WC_CMAC_AES, NULL, NULL,

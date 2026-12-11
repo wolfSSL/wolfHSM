@@ -2155,6 +2155,9 @@ int wh_Client_AesGcmDmaResponse(whClientContext* ctx, Aes* aes,
  * it discards prior state and any bound key id, and cmac may be
  * uninitialized. To finalize a stream, pass key as NULL.
  *
+ * A key referenced by key ID needs WH_NVM_FLAGS_USAGE_SIGN, also when the
+ * caller verifies a tag, since the server returns the tag.
+ *
  * @param[in] ctx Pointer to the wolfHSM client context.
  * @param[in,out] cmac Pointer to the CMAC structure.
  * @param[in] type The type of CMAC operation.
@@ -2337,6 +2340,9 @@ int wh_Client_CmacGetKeyId(Cmac* key, whNvmId* outId);
  * A call with key bytes and outMac is a oneshot, like wc_AesCmacGenerate_ex:
  * it discards prior state and any bound key id, and cmac may be
  * uninitialized. To finalize a stream, pass key as NULL.
+ *
+ * A key referenced by key ID needs WH_NVM_FLAGS_USAGE_SIGN, also when the
+ * caller verifies a tag, since the server returns the tag.
  *
  * @param[in] ctx Pointer to the client context structure.
  * @param[in,out] cmac Pointer to the CMAC structure to be used.

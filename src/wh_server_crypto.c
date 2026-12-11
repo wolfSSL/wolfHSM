@@ -4715,15 +4715,11 @@ static int _CmacResolveKey(whServerContext* ctx, int devId,
             WH_KEYTYPE_CRYPTO, ctx->comm->client_id, clientKeyId);
 
         if (WH_KEYID_ISPORT(keyId)) {
-            /* Port key: by reference, or the bytes of a by-value key. CMAC
-             * accepts sign or verify usage */
+            /* Port key: by reference, or the bytes of a by-value key. Every
+             * CMAC request returns a tag or the CMAC state, so CMAC requires
+             * sign usage */
             ret = _PortKeyResolve(ctx, devId, keyId, WH_NVM_FLAGS_USAGE_SIGN,
                                   outPortKey, outKey, outKeyLen);
-            if (ret == WH_ERROR_USAGE) {
-                ret = _PortKeyResolve(ctx, devId, keyId,
-                                      WH_NVM_FLAGS_USAGE_VERIFY, outPortKey,
-                                      outKey, outKeyLen);
-            }
             if ((ret == WH_ERROR_OK) && (*outPortKey == WH_KEYID_ERASED) &&
                 (*outKeyLen != AES_128_KEY_SIZE) &&
                 (*outKeyLen != AES_192_KEY_SIZE) &&
@@ -4736,17 +4732,12 @@ static int _CmacResolveKey(whServerContext* ctx, int devId,
             return ret;
         }
         /* Copy the key into the caller's private buffer, enforcing the usage
-         * policy against the same locked snapshot that is read. CMAC accepts
-         * sign or verify usage, so retry with verify on a usage failure; each
-         * attempt is an atomic policy-check + read. */
-        uint32_t reqKeyLen = *outKeyLen;
-        ret                = wh_Server_KeystoreReadKeyEnforce(
+         * policy against the same locked snapshot that is read. Every CMAC
+         * request returns a tag or the CMAC state, so CMAC requires sign
+         * usage. The server has no verify operation: the client compares the
+         * tag itself */
+        ret = wh_Server_KeystoreReadKeyEnforce(
             ctx, keyId, WH_NVM_FLAGS_USAGE_SIGN, NULL, outKey, outKeyLen);
-        if (ret == WH_ERROR_USAGE) {
-            *outKeyLen = reqKeyLen;
-            ret        = wh_Server_KeystoreReadKeyEnforce(
-                ctx, keyId, WH_NVM_FLAGS_USAGE_VERIFY, NULL, outKey, outKeyLen);
-        }
 
         if (ret == WH_ERROR_OK) {
             /* Validate AES key size */

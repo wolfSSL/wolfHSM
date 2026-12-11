@@ -1402,7 +1402,8 @@ static int _whTest_PortKeyUsage(TestCtx* t)
     WH_TEST_RETURN_ON_FAIL(wh_Client_KeyEvict(c, src1));
     WH_TEST_RETURN_ON_FAIL(wh_Client_KeyEvict(c, src2));
 
-    /* Sign only and verify only: either can do CMAC but not AES */
+    /* Sign only can do CMAC but not AES. Verify only can do neither: every
+     * CMAC request returns a tag or the CMAC state */
     src1 = WH_KEYID_ERASED;
     src2 = WH_KEYID_ERASED;
     WH_TEST_RETURN_ON_FAIL(
@@ -1414,8 +1415,8 @@ static int _whTest_PortKeyUsage(TestCtx* t)
     for (dma = 0; dma < WH_TEST_DMA_MODE_CNT; dma++) {
         WH_TEST_RETURN_ON_FAIL(_Cmac(c, port1, dma, tag));
         WH_TEST_RETURN_ON_FAIL(_CmacSteps(c, port1, dma, tag));
-        WH_TEST_RETURN_ON_FAIL(_Cmac(c, port2, dma, tag));
-        WH_TEST_RETURN_ON_FAIL(_CmacSteps(c, port2, dma, tag));
+        WH_TEST_ASSERT_RETURN(WH_ERROR_USAGE == _Cmac(c, port2, dma, tag));
+        WH_TEST_ASSERT_RETURN(WH_ERROR_USAGE == _CmacSteps(c, port2, dma, tag));
         WH_TEST_ASSERT_RETURN(WH_ERROR_USAGE ==
                               _TryAes(c, port1, MODE_ECB, dma, 1, &e));
         WH_TEST_ASSERT_RETURN(WH_ERROR_USAGE ==
