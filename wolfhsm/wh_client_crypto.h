@@ -2006,6 +2006,11 @@ int wh_Client_AesGcm(whClientContext* ctx,
  * data and stores the result in the output buffer using direct memory access
  * when communicating with the wolfHSM server.
  *
+ * Decryption may write to out before the tag is checked, so after a failure
+ * out may hold unauthenticated data. For that reason, to decrypt, a key
+ * referenced by key ID needs both WH_NVM_FLAGS_USAGE_ENCRYPT and
+ * WH_NVM_FLAGS_USAGE_DECRYPT.
+ *
  * @param[in] ctx Pointer to the wolfHSM client context.
  * @param[in] aes Pointer to the AES structure.
  * @param[in] enc 1 for encrypt, 0 for decrypt.
@@ -2032,9 +2037,9 @@ int wh_Client_AesGcmDma(whClientContext* ctx, Aes* aes, int enc,
  *
  * Sends a single AES-GCM request to the server. The key material is read
  * from the Aes struct (set via wc_AesSetKey or wh_Client_AesSetKeyId). The
- * ciphertext, AAD, and decrypt tag (if any) are inlined in the request. Use
- * wh_Client_AesGcmResponse to retrieve the output ciphertext/plaintext and
- * (for encrypt) the auth tag.
+ * input data (plaintext for encryption, ciphertext for decryption), AAD, and
+ * decryption tag are inlined in the request. Use wh_Client_AesGcmResponse to
+ * retrieve the output ciphertext/plaintext and (for encrypt) the auth tag.
  *
  * Contract: at most one outstanding async request may be in flight per
  * whClientContext. The caller MUST call wh_Client_AesGcmResponse before
@@ -2096,8 +2101,9 @@ int wh_Client_AesGcmResponse(whClientContext* ctx, Aes* aes, uint8_t* out,
  *
  * Performs PRE address translation for the input and output buffers, stashes
  * the translated addresses in ctx->dma.asyncCtx.aes for POST cleanup, and
- * sends the DMA request to the server. Does NOT wait for a reply. The IV,
- * auth tag (for decrypt), and key are passed inline. AAD up to
+ * sends the DMA request to the server. Does NOT wait for a reply. Key usage is
+ * as for wh_Client_AesGcmDma(). The IV, auth tag (for decrypt), and key are
+ * passed inline. AAD up to
  * WOLFHSM_CFG_DMA_INLINE_AAD_MAX_SIZE bytes is copied inline, while larger AAD
  * is address-translated and cleaned up like the other buffers. Caller must
  * keep in, out, and authin valid until the matching
@@ -2154,6 +2160,9 @@ int wh_Client_AesGcmDmaResponse(whClientContext* ctx, Aes* aes,
  * A call with key bytes and outMac is a oneshot, like wc_AesCmacGenerate_ex:
  * it discards prior state and any bound key id, and cmac may be
  * uninitialized. To finalize a stream, pass key as NULL.
+ *
+ * A key referenced by key ID needs WH_NVM_FLAGS_USAGE_SIGN, also when the
+ * caller verifies a tag, since the server returns the tag.
  *
  * @param[in] ctx Pointer to the wolfHSM client context.
  * @param[in,out] cmac Pointer to the CMAC structure.
@@ -2337,6 +2346,9 @@ int wh_Client_CmacGetKeyId(Cmac* key, whNvmId* outId);
  * A call with key bytes and outMac is a oneshot, like wc_AesCmacGenerate_ex:
  * it discards prior state and any bound key id, and cmac may be
  * uninitialized. To finalize a stream, pass key as NULL.
+ *
+ * A key referenced by key ID needs WH_NVM_FLAGS_USAGE_SIGN, also when the
+ * caller verifies a tag, since the server returns the tag.
  *
  * @param[in] ctx Pointer to the client context structure.
  * @param[in,out] cmac Pointer to the CMAC structure to be used.

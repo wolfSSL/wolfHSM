@@ -568,9 +568,9 @@ A client uses a port key ID like any other key ID. It binds the ID to a wolfCryp
 
 | Operation | Required Usage Flags |
 |---|---|
-| AES-ECB, AES-CBC and AES-GCM | `WH_NVM_FLAGS_USAGE_ENCRYPT` to encrypt, `WH_NVM_FLAGS_USAGE_DECRYPT` to decrypt |
+| AES-ECB, AES-CBC and AES-GCM | `WH_NVM_FLAGS_USAGE_ENCRYPT` to encrypt, `WH_NVM_FLAGS_USAGE_DECRYPT` to decrypt. AES-GCM decryption over DMA needs both, since it may write unauthenticated data to client memory |
 | AES-CTR | `WH_NVM_FLAGS_USAGE_ENCRYPT`, in both directions |
-| AES-CMAC, one-shot or multi-step | `WH_NVM_FLAGS_USAGE_SIGN` or `WH_NVM_FLAGS_USAGE_VERIFY` |
+| AES-CMAC, one-shot or multi-step | `WH_NVM_FLAGS_USAGE_SIGN`, also when the client verifies a tag |
 | Every key wrap and data wrap operation, as the KEK | `WH_NVM_FLAGS_USAGE_WRAP`. Wrap-export and unwrap-and-cache also need a [trusted KEK](#trusted-keks), so they take only fixed keys |
 
 Each port documents which of these its hardware runs, and with which port keys. Every other operation refuses a port key ID with `WH_ERROR_ACCESS`.
@@ -818,15 +818,17 @@ The lifecycle flags are the same `whNvmFlags` bits described in [Object Metadata
 The usage flags constrain which cryptographic operations a given key may participate in:
 
 - `WH_NVM_FLAGS_USAGE_ENCRYPT`: the key may be used to encrypt
-- `WH_NVM_FLAGS_USAGE_DECRYPT`: the key may be used to decrypt
+- `WH_NVM_FLAGS_USAGE_DECRYPT`: the key may be used to decrypt. AES-GCM decryption over DMA also needs `WH_NVM_FLAGS_USAGE_ENCRYPT`, since it may write unauthenticated data to client memory
 - `WH_NVM_FLAGS_USAGE_SIGN`: the key may be used to produce signatures or MACs
-- `WH_NVM_FLAGS_USAGE_VERIFY`: the key may be used to verify signatures or MACs
+- `WH_NVM_FLAGS_USAGE_VERIFY`: the key may be used to verify signatures. MACs need `WH_NVM_FLAGS_USAGE_SIGN`, also to verify, since the server returns the MAC
 - `WH_NVM_FLAGS_USAGE_WRAP`: the key may be used as a KEK for the [wrapped-key](#wrapped-keys) and data wrap/unwrap operations
 - `WH_NVM_FLAGS_USAGE_DERIVE`: the key may be used as input to a key derivation function
 
 Multiple usage flags may be combined, and `WH_NVM_FLAGS_USAGE_ANY` is a convenience constant equal to the bitwise OR of all USAGE bits. A key whose metadata carries no USAGE bits at all is treated as not permitted for any cryptographic use — attempting to use it returns `WH_ERROR_USAGE`. This is intentional: a default-zero metadata does not silently grant access; the application must explicitly opt in to each operation a key may perform.
 
-Policy enforcement happens server-side on every relevant operation. Every wolfCrypt request that flows through the crypto callback routes through the keystore's usage check before the underlying primitive runs, and the operation is rejected with `WH_ERROR_USAGE` if the flag for that operation is not set. Because enforcement is server-side, and because the metadata is bound into the wrapped blob for wrapped keys, no client request can bypass it. Requests that use a [port key](#port-keys) are checked the same way, against the usage flags in the server's record of the key: those of the source key for a key a client loaded, or those the port registered for a fixed key.
+Policy enforcement happens server-side on every relevant operation. Every wolfCrypt request that flows through the crypto callback routes through the keystore's usage check before the underlying primitive runs, and the operation is rejected with `WH_ERROR_USAGE` if the flag for that operation is not set. Because enforcement is server-side, and because the metadata is bound into the wrapped blob for wrapped keys, no client request can skip the check. Requests that use a [port key](#port-keys) are checked the same way, against the usage flags in the server's record of the key: those of the source key for a key a client loaded, or those the port registered for a fixed key.
+
+**Usage flags prevent requests, not operations.** The server refuses a request when the key lacks the usage flag for that operation, but the same operation can be achieved by other means. Usage flags are not bound to an algorithm or mode, so a key can be used with every algorithm and mode that accepts it, and permitted requests can be combined to get the result of a refused one. For example, a key with `WH_NVM_FLAGS_USAGE_ENCRYPT` but not `WH_NVM_FLAGS_USAGE_DECRYPT` is refused for AES-GCM decryption, yet AES-CTR, which needs only `ENCRYPT`, decrypts the same ciphertext, because AES-GCM encrypts in counter mode.
 
 Lifecycle and usage flags are bound to a key at the moment it is first cached or generated and travel with the key into NVM on commit. They cannot be edited in place through the standard client API — once a key has been created with `USAGE_SIGN` only, the only way to also grant `USAGE_VERIFY` is to erase the key and recreate it (or, for a public verification key, to extract the public half through the public-only export path and use it as an independent key). This non-editability is what makes the policy useful as a security control: an attacker who compromises a client cannot loosen the policy on an already-provisioned key.
 

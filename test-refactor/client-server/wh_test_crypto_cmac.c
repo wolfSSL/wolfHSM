@@ -204,9 +204,10 @@ static int whTest_CryptoCmacImpl(whClientContext* ctx, int devId)
             break;
         }
 
-        /* (b) One-shot verify with cached key */
+        /* (b) One-shot verify with cached key. The client compares the tag
+         * the server generates, so verifying needs sign usage */
         keyId = WH_KEYID_ERASED;
-        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_VERIFY, labelIn,
+        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_SIGN, labelIn,
                                    sizeof(labelIn), (uint8_t*)tc->k, tc->kSz,
                                    &keyId);
         if (ret != 0) {
@@ -305,9 +306,9 @@ static int whTest_CryptoCmacImpl(whClientContext* ctx, int devId)
     if (ret == 0) {
 #ifdef WOLFSSL_AES_128
         keyId = WH_KEYID_ERASED;
-        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_VERIFY, labelIn,
-                                   sizeof(labelIn), (uint8_t*)k128,
-                                   sizeof(k128), &keyId);
+        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_SIGN, labelIn,
+                                   sizeof(labelIn), (uint8_t*)k128, sizeof(k128),
+                                   &keyId);
         if (ret != 0) {
             WH_ERROR_PRINT("Failed to wh_Client_KeyCache (commit) %d\n", ret);
         }
@@ -752,6 +753,83 @@ static int _whTest_CryptoCmacNullInput(whClientContext* ctx, int devId)
     return ret;
 }
 
+/* 0 when a CMAC step with a VERIFY-only key returned WH_ERROR_USAGE */
+static int _CmacExpectUsage(const char* step, int ret)
+{
+    if (ret != WH_ERROR_USAGE) {
+        WH_ERROR_PRINT("CMAC VERIFY-only %s: expected %d, got %d\n", step,
+                       WH_ERROR_USAGE, ret);
+        return WH_TEST_FAIL;
+    }
+    return 0;
+}
+
+/* A VERIFY-only key is refused on every CMAC path, since each returns a tag
+ * or the CMAC state */
+static int _whTest_CryptoCmacVerifyOnly(whClientContext* ctx, int devId)
+{
+    const byte key[AES_128_KEY_SIZE] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66,
+                                        0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc,
+                                        0xdd, 0xee, 0xff, 0x00};
+    const byte msg[2 * AES_BLOCK_SIZE + 5] = {0};
+    Cmac       cmac[1];
+    uint8_t    tag[AES_BLOCK_SIZE] = {0};
+    word32     tagSz;
+    whKeyId    keyId = WH_KEYID_ERASED;
+    int        ret;
+
+    WH_TEST_RETURN_ON_FAIL(wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_VERIFY,
+                                              NULL, 0, (uint8_t*)key,
+                                              sizeof(key), &keyId));
+
+    /* One-shot generate */
+    ret = wc_InitCmac_ex(cmac, NULL, 0, WC_CMAC_AES, NULL, NULL, devId);
+    if (ret == 0) {
+        ret = wh_Client_CmacSetKeyId(cmac, keyId);
+    }
+    if (ret == 0) {
+        tagSz = sizeof(tag);
+        ret   = wc_AesCmacGenerate_ex(cmac, tag, &tagSz, msg, sizeof(msg), NULL,
+                                      0, NULL, devId);
+        ret   = _CmacExpectUsage("one-shot generate", ret);
+    }
+    wc_CmacFree(cmac);
+
+    /* One-shot verify */
+    if (ret == 0) {
+        ret = wc_InitCmac_ex(cmac, NULL, 0, WC_CMAC_AES, NULL, NULL, devId);
+        if (ret == 0) {
+            ret = wh_Client_CmacSetKeyId(cmac, keyId);
+        }
+        if (ret == 0) {
+            ret = wc_AesCmacVerify_ex(cmac, tag, sizeof(tag), msg, sizeof(msg),
+                                      NULL, 0, NULL, devId);
+            ret = _CmacExpectUsage("one-shot verify", ret);
+        }
+        wc_CmacFree(cmac);
+    }
+
+    /* Multi-step CMAC */
+    if (ret == 0) {
+        ret = wc_InitCmac_ex(cmac, NULL, 0, WC_CMAC_AES, NULL, NULL, devId);
+        if (ret == 0) {
+            ret = wh_Client_CmacSetKeyId(cmac, keyId);
+        }
+        if (ret == 0) {
+            ret = wc_CmacUpdate(cmac, msg, sizeof(msg));
+            if (ret == 0) {
+                tagSz = sizeof(tag);
+                ret   = wc_CmacFinal(cmac, tag, &tagSz);
+            }
+            ret = _CmacExpectUsage("multi-step", ret);
+        }
+        wc_CmacFree(cmac);
+    }
+
+    (void)wh_Client_KeyEvict(ctx, keyId);
+    return ret;
+}
+
 int whTest_Crypto_Cmac(whClientContext* ctx)
 {
     int i;
@@ -764,6 +842,8 @@ int whTest_Crypto_Cmac(whClientContext* ctx)
             whTest_CryptoCmacImpl(ctx, WH_CLIENT_DEVID(ctx)));
         WH_TEST_RETURN_ON_FAIL(
             _whTest_CryptoCmacNullInput(ctx, WH_CLIENT_DEVID(ctx)));
+        WH_TEST_RETURN_ON_FAIL(
+            _whTest_CryptoCmacVerifyOnly(ctx, WH_CLIENT_DEVID(ctx)));
 #ifdef WOLFSSL_AES_256
         WH_TEST_RETURN_ON_FAIL(
             _whTest_CryptoCmacStreaming(ctx, WH_CLIENT_DEVID(ctx)));

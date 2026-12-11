@@ -4403,6 +4403,9 @@ static int _HandleAesGcm(whServerContext* ctx, uint16_t magic, int devId,
                                        (word32)authin_len);
                 WH_DEBUG_SERVER_VERBOSE("dec ret:%d\n", ret);
                 WH_DEBUG_VERBOSE_HEXDUMP("[server] out: \n", out, len);
+                if (ret != 0) {
+                    wc_ForceZero(out, len);
+                }
             }
             WH_DEBUG_VERBOSE_HEXDUMP("[server] post iv: ", iv, iv_len);
             WH_DEBUG_VERBOSE_HEXDUMP("[server] post authin: ", authin, authin_len);
@@ -4507,6 +4510,15 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
         WH_DEBUG_VERBOSE_HEXDUMP("[AesGcm] Key ", key, keyLen);
     }
     else if (ret == WH_ERROR_OK && keyLen == 0) {
+        /* Decryption may write to client memory before the tag is checked,
+         * so after a failure out may hold unauthenticated data: the keystream
+         * for the client's IV. Decryption therefore also needs encrypt
+         * usage */
+        whNvmFlags usage =
+            (enc != 0)
+                ? WH_NVM_FLAGS_USAGE_ENCRYPT
+                : (WH_NVM_FLAGS_USAGE_ENCRYPT | WH_NVM_FLAGS_USAGE_DECRYPT);
+
         /* Handle keyId-based keys if no direct key was provided */
         keyId = wh_KeyId_TranslateFromClient(WH_KEYTYPE_CRYPTO,
                                              ctx->comm->client_id, req.keyId);
@@ -4516,10 +4528,8 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
             /* Port key: by reference, or the bytes of a by-value key */
             uint32_t cachedKeyLen = sizeof(cachedKey);
 
-            ret = _PortKeyResolve(ctx, devId, keyId,
-                                  req.enc != 0 ? WH_NVM_FLAGS_USAGE_ENCRYPT
-                                               : WH_NVM_FLAGS_USAGE_DECRYPT,
-                                  &portKey, cachedKey, &cachedKeyLen);
+            ret = _PortKeyResolve(ctx, devId, keyId, usage, &portKey, cachedKey,
+                                  &cachedKeyLen);
             if ((ret == WH_ERROR_OK) && (portKey == WH_KEYID_ERASED)) {
                 key    = cachedKey;
                 keyLen = cachedKeyLen;
@@ -4530,11 +4540,8 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
              * usage policy against the same locked snapshot that is read. The
              * crypto below then runs entirely on the private copy. */
             uint32_t cachedKeyLen = sizeof(cachedKey);
-            ret                   = wh_Server_KeystoreReadKeyEnforce(
-                ctx, keyId,
-                enc != 0 ? WH_NVM_FLAGS_USAGE_ENCRYPT
-                                           : WH_NVM_FLAGS_USAGE_DECRYPT,
-                keyMeta, cachedKey, &cachedKeyLen);
+            ret = wh_Server_KeystoreReadKeyEnforce(ctx, keyId, usage, keyMeta,
+                                                   cachedKey, &cachedKeyLen);
             if (ret == WH_ERROR_OK) {
                 key    = cachedKey;
                 keyLen = keyMeta->len;
@@ -4715,15 +4722,11 @@ static int _CmacResolveKey(whServerContext* ctx, int devId,
             WH_KEYTYPE_CRYPTO, ctx->comm->client_id, clientKeyId);
 
         if (WH_KEYID_ISPORT(keyId)) {
-            /* Port key: by reference, or the bytes of a by-value key. CMAC
-             * accepts sign or verify usage */
+            /* Port key: by reference, or the bytes of a by-value key. Every
+             * CMAC request returns a tag or the CMAC state, so CMAC requires
+             * sign usage */
             ret = _PortKeyResolve(ctx, devId, keyId, WH_NVM_FLAGS_USAGE_SIGN,
                                   outPortKey, outKey, outKeyLen);
-            if (ret == WH_ERROR_USAGE) {
-                ret = _PortKeyResolve(ctx, devId, keyId,
-                                      WH_NVM_FLAGS_USAGE_VERIFY, outPortKey,
-                                      outKey, outKeyLen);
-            }
             if ((ret == WH_ERROR_OK) && (*outPortKey == WH_KEYID_ERASED) &&
                 (*outKeyLen != AES_128_KEY_SIZE) &&
                 (*outKeyLen != AES_192_KEY_SIZE) &&
@@ -4736,17 +4739,12 @@ static int _CmacResolveKey(whServerContext* ctx, int devId,
             return ret;
         }
         /* Copy the key into the caller's private buffer, enforcing the usage
-         * policy against the same locked snapshot that is read. CMAC accepts
-         * sign or verify usage, so retry with verify on a usage failure; each
-         * attempt is an atomic policy-check + read. */
-        uint32_t reqKeyLen = *outKeyLen;
-        ret                = wh_Server_KeystoreReadKeyEnforce(
+         * policy against the same locked snapshot that is read. Every CMAC
+         * request returns a tag or the CMAC state, so CMAC requires sign
+         * usage. The server has no verify operation: the client compares the
+         * tag itself */
+        ret = wh_Server_KeystoreReadKeyEnforce(
             ctx, keyId, WH_NVM_FLAGS_USAGE_SIGN, NULL, outKey, outKeyLen);
-        if (ret == WH_ERROR_USAGE) {
-            *outKeyLen = reqKeyLen;
-            ret        = wh_Server_KeystoreReadKeyEnforce(
-                ctx, keyId, WH_NVM_FLAGS_USAGE_VERIFY, NULL, outKey, outKeyLen);
-        }
 
         if (ret == WH_ERROR_OK) {
             /* Validate AES key size */
@@ -4882,11 +4880,11 @@ static int _HandleCmac(whServerContext* ctx, uint16_t magic, int devId,
         WH_DEBUG_SERVER_VERBOSE("cmac init with keylen:%d ret:%d\n", tmpKeyLen,
                                 ret);
 
-        /* Restore non-sensitive state from client. On the first call
-         * (init), the client sends zeroed state which is effectively a
-         * no-op since wc_InitCmac_ex already zeroed the struct. On
-         * subsequent calls (update/final), this restores the running
-         * intermediate state. */
+        /* Restore the state the client holds. On the first call (init),
+         * the client sends zeroed state which is effectively a no-op since
+         * wc_InitCmac_ex already zeroed the struct. On subsequent calls
+         * (update/final), this restores the running intermediate state. The
+         * client may have edited it: see whMessageCrypto_CmacAesState */
         if (ret == 0) {
             ret = wh_Crypto_CmacAesRestoreStateFromMsg(cmac, &req.resumeState);
         }
@@ -10770,7 +10768,8 @@ static int _HandleCmacDma(whServerContext* ctx, uint16_t magic, int devId,
                                     tmpKeyLen, ret);
         }
 
-        /* Restore non-sensitive state from client */
+        /* Restore the state the client holds, which it may have edited: see
+         * whMessageCrypto_CmacAesState */
         if (ret == 0) {
             ret = wh_Crypto_CmacAesRestoreStateFromMsg(cmac, &req.resumeState);
         }
