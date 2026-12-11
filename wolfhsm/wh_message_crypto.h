@@ -1126,9 +1126,12 @@ int wh_MessageCrypto_TranslateShakeResponse(
  * CMAC (AES)
  */
 
-/* CMAC-AES intermediate state - non-sensitive fields only.
- * k1/k2 subkeys are NOT included as they are key-derived material.
- * Server re-derives them via wc_InitCmac_ex on each request. */
+/* CMAC-AES intermediate state, held by the client between requests. The
+ * k1/k2 subkeys are left out and the server re-derives them via wc_InitCmac_ex
+ * on each request, but the state is still key-derived: digest is the running
+ * CBC-MAC, AES encryption under the key, and the server can't tell an edited
+ * state from a real one, so a client can make it encrypt a block of its
+ * choice even when the key carries only WH_NVM_FLAGS_USAGE_SIGN. */
 typedef struct {
     uint8_t  buffer[16]; /* AES_BLOCK_SIZE: partial block buffer */
     uint8_t  digest[16]; /* AES_BLOCK_SIZE: running CBC-MAC digest */

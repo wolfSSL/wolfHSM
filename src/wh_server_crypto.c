@@ -4880,11 +4880,11 @@ static int _HandleCmac(whServerContext* ctx, uint16_t magic, int devId,
         WH_DEBUG_SERVER_VERBOSE("cmac init with keylen:%d ret:%d\n", tmpKeyLen,
                                 ret);
 
-        /* Restore non-sensitive state from client. On the first call
-         * (init), the client sends zeroed state which is effectively a
-         * no-op since wc_InitCmac_ex already zeroed the struct. On
-         * subsequent calls (update/final), this restores the running
-         * intermediate state. */
+        /* Restore the state the client holds. On the first call (init),
+         * the client sends zeroed state which is effectively a no-op since
+         * wc_InitCmac_ex already zeroed the struct. On subsequent calls
+         * (update/final), this restores the running intermediate state. The
+         * client may have edited it: see whMessageCrypto_CmacAesState */
         if (ret == 0) {
             ret = wh_Crypto_CmacAesRestoreStateFromMsg(cmac, &req.resumeState);
         }
@@ -10768,7 +10768,8 @@ static int _HandleCmacDma(whServerContext* ctx, uint16_t magic, int devId,
                                     tmpKeyLen, ret);
         }
 
-        /* Restore non-sensitive state from client */
+        /* Restore the state the client holds, which it may have edited: see
+         * whMessageCrypto_CmacAesState */
         if (ret == 0) {
             ret = wh_Crypto_CmacAesRestoreStateFromMsg(cmac, &req.resumeState);
         }
