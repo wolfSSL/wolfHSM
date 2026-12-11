@@ -4403,6 +4403,9 @@ static int _HandleAesGcm(whServerContext* ctx, uint16_t magic, int devId,
                                        (word32)authin_len);
                 WH_DEBUG_SERVER_VERBOSE("dec ret:%d\n", ret);
                 WH_DEBUG_VERBOSE_HEXDUMP("[server] out: \n", out, len);
+                if (ret != 0) {
+                    wc_ForceZero(out, len);
+                }
             }
             WH_DEBUG_VERBOSE_HEXDUMP("[server] post iv: ", iv, iv_len);
             WH_DEBUG_VERBOSE_HEXDUMP("[server] post authin: ", authin, authin_len);
