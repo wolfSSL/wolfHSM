@@ -12359,7 +12359,7 @@ static int whTestCrypto_Cmac(whClientContext* ctx, int devId, WC_RNG* rng)
 
         /* (b) One-shot verify with cached key */
         keyId = WH_KEYID_ERASED;
-        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_VERIFY, labelIn,
+        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_SIGN, labelIn,
                                    sizeof(labelIn), (uint8_t*)tc->k, tc->kSz,
                                    &keyId);
         if (ret != 0) {
@@ -12456,7 +12456,7 @@ static int whTestCrypto_Cmac(whClientContext* ctx, int devId, WC_RNG* rng)
     if (ret == 0) {
 #ifdef WOLFSSL_AES_128
         keyId = WH_KEYID_ERASED;
-        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_VERIFY, labelIn,
+        ret   = wh_Client_KeyCache(ctx, WH_NVM_FLAGS_USAGE_SIGN, labelIn,
                                    sizeof(labelIn), (uint8_t*)k128, sizeof(k128),
                                    &keyId);
         if (ret != 0) {
@@ -19664,8 +19664,9 @@ int whTest_CryptoKeyUsagePolicies(whClientContext* client, WC_RNG* rng)
         return ret;
     }
 
-    /* CMAC Verify without VERIFY flag */
-    WH_TEST_PRINT("  Testing CMAC verify without VERIFY flag...\n");
+    /* CMAC verify without SIGN flag: the server returns the tag, so verifying
+     * needs SIGN */
+    WH_TEST_PRINT("  Testing CMAC verify without SIGN flag...\n");
     {
         Cmac    cmac;
         whKeyId keyId = WH_KEYID_ERASED;
@@ -19680,10 +19681,10 @@ int whTest_CryptoKeyUsagePolicies(whClientContext* client, WC_RNG* rng)
         }
 
         if (ret == 0) {
-            /* Cache AES key without VERIFY flag */
+            /* Cache AES key without SIGN flag */
             ret = wh_Client_KeyCache(
-                client, WH_NVM_FLAGS_NONE, (uint8_t*)"cmac-no-verify",
-                strlen("cmac-no-verify"), key, AES_128_KEY_SIZE, &keyId);
+                client, WH_NVM_FLAGS_NONE, (uint8_t*)"cmac-no-sign",
+                strlen("cmac-no-sign"), key, AES_128_KEY_SIZE, &keyId);
         }
 
         if (ret == 0) {

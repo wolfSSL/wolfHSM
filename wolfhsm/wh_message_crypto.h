@@ -1126,7 +1126,7 @@ int wh_MessageCrypto_TranslateShakeResponse(
  * CMAC (AES)
  */
 
-/* CMAC-AES intermediate state - non-sensitive fields only.
+/* CMAC-AES intermediate state.
  * k1/k2 subkeys are NOT included as they are key-derived material.
  * Server re-derives them via wc_InitCmac_ex on each request. */
 typedef struct {
