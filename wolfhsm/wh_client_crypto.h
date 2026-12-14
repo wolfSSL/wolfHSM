@@ -2161,8 +2161,12 @@ int wh_Client_AesGcmDmaResponse(whClientContext* ctx, Aes* aes,
  * it discards prior state and any bound key id, and cmac may be
  * uninitialized. To finalize a stream, pass key as NULL.
  *
- * A key referenced by key ID needs WH_NVM_FLAGS_USAGE_SIGN, also when the
- * caller verifies a tag, since the server returns the tag.
+ * CMAC keys referenced by key ID require WH_NVM_FLAGS_USAGE_SIGN for
+ * both signing and verification, as tag verification is performed
+ * on the client.
+ *
+ * Between requests the client holds the CMAC running state, which is derived
+ * from the key.
  *
  * @param[in] ctx Pointer to the wolfHSM client context.
  * @param[in,out] cmac Pointer to the CMAC structure.
@@ -2347,8 +2351,12 @@ int wh_Client_CmacGetKeyId(Cmac* key, whNvmId* outId);
  * it discards prior state and any bound key id, and cmac may be
  * uninitialized. To finalize a stream, pass key as NULL.
  *
- * A key referenced by key ID needs WH_NVM_FLAGS_USAGE_SIGN, also when the
- * caller verifies a tag, since the server returns the tag.
+ * CMAC keys referenced by key ID require WH_NVM_FLAGS_USAGE_SIGN for
+ * both signing and verification, as tag verification is performed
+ * on the client.
+ *
+ * Between requests the client holds the CMAC running state, which is derived
+ * from the key.
  *
  * @param[in] ctx Pointer to the client context structure.
  * @param[in,out] cmac Pointer to the CMAC structure to be used.
