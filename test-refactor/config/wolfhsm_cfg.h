@@ -56,7 +56,9 @@
 #endif
 
 /* Test-only SHE key management APIs. Bypass authenticated update protocols. */
+#ifndef WOLFHSM_CFG_TEST_NO_SHE_TEST_KEY_MGMT
 #define WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
+#endif
 
 /* Test log-based NVM flash backend */
 #define WOLFHSM_CFG_SERVER_NVM_FLASH_LOG

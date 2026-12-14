@@ -2333,7 +2333,8 @@ static int _testKeystoreUnboundClientRejected(whClientContext* client1,
  * since there is no server thread to pump requests.
  * ========================================================================== */
 
-#if defined(WOLFHSM_CFG_SHE_GLOBAL_KEYS) && !defined(WOLFHSM_CFG_NO_CRYPTO)
+#if defined(WOLFHSM_CFG_SHE_GLOBAL_KEYS) && !defined(WOLFHSM_CFG_NO_CRYPTO) && \
+    defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
 
 /* SHE slots used by this suite */
 #define SHE_MC_USER_SLOT 4
@@ -2855,7 +2856,8 @@ static int _runSheGlobalTests(whClientContext* client1,
     return 0;
 }
 
-#endif /* WOLFHSM_CFG_SHE_GLOBAL_KEYS && !WOLFHSM_CFG_NO_CRYPTO */
+#endif /* WOLFHSM_CFG_SHE_GLOBAL_KEYS && !WOLFHSM_CFG_NO_CRYPTO && \
+          WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
 
 /* ============================================================================
  * MULTI-CLIENT SEQUENTIAL TEST FRAMEWORK
@@ -3100,7 +3102,8 @@ static int _whTest_MultiClient(void)
         _testCounterGlobalFlagDisabled(client1, server1, client2, server2));
 #endif
 
-#if defined(WOLFHSM_CFG_SHE_GLOBAL_KEYS) && !defined(WOLFHSM_CFG_NO_CRYPTO)
+#if defined(WOLFHSM_CFG_SHE_GLOBAL_KEYS) && !defined(WOLFHSM_CFG_NO_CRYPTO) && \
+    defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
     WH_TEST_RETURN_ON_FAIL(
         _runSheGlobalTests(client1, server1, client2, server2));
 #endif

@@ -20,6 +20,8 @@
 #define WH_TEST_SHE_H_
 
 int whTest_She(void);
+#ifdef WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
 int whTest_SheClientConfig(whClientConfig* config);
+#endif /* WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
 
 #endif /* WH_TEST_SHE_H_ */

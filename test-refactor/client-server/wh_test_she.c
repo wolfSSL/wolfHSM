@@ -31,7 +31,8 @@
 #include "wolfhsm/wh_settings.h"
 
 #if defined(WOLFHSM_CFG_SHE_EXTENSION) && !defined(WOLFHSM_CFG_NO_CRYPTO) && \
-    defined(WOLFHSM_CFG_ENABLE_CLIENT)
+    defined(WOLFHSM_CFG_ENABLE_CLIENT) &&                                    \
+    defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
 
 #include <stdint.h>
 #include <string.h>
@@ -854,4 +855,5 @@ exit:
 }
 
 #endif /* WOLFHSM_CFG_SHE_EXTENSION && !WOLFHSM_CFG_NO_CRYPTO && \
-          WOLFHSM_CFG_ENABLE_CLIENT */
+          WOLFHSM_CFG_ENABLE_CLIENT &&                           \
+          WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */

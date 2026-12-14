@@ -104,6 +104,7 @@ WH_TEST_DECL(whTest_SheNoNvm);
 WH_TEST_DECL(whTest_SheReqSizeChecking);
 WH_TEST_DECL(whTest_SheLoadKeyOversizedSlot);
 WH_TEST_DECL(whTest_SheStateGate);
+WH_TEST_DECL(whTest_SheTestKeyMgmtRejected);
 WH_TEST_DECL(whTest_ShePrngSeedPersistence);
 WH_TEST_DECL(whTest_SheSaveReclaim);
 WH_TEST_DECL(whTest_SheUidClient);
@@ -162,6 +163,7 @@ const whTestCase whTestsServer[] = {
     {"whTest_SheLoadKeyOversizedSlot",     whTest_SheLoadKeyOversizedSlot    },
     {"whTest_PortKeyServer",               whTest_PortKeyServer              },
     {"whTest_SheStateGate",                whTest_SheStateGate               },
+    {"whTest_SheTestKeyMgmtRejected",      whTest_SheTestKeyMgmtRejected     },
     {"whTest_ShePrngSeedPersistence",      whTest_ShePrngSeedPersistence     },
     {"whTest_SheSaveReclaim",              whTest_SheSaveReclaim             },
 };
