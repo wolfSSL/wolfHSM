@@ -3393,8 +3393,9 @@ static int _HandleAesCtrDma(whServerContext* ctx, uint16_t magic, int devId,
     whMessageCrypto_AesCtrDmaRequest  req;
     whMessageCrypto_AesCtrDmaResponse res;
     Aes                               aes[1];
-    int                               aesInit = 0;
-    whKeyId                           portKey = WH_KEYID_ERASED;
+    int                               aesInit  = 0;
+    int                               outPreOk = 0;
+    whKeyId                           portKey  = WH_KEYID_ERASED;
 
     void*  inAddr  = NULL;
     void*  outAddr = NULL;
@@ -3504,6 +3505,7 @@ static int _HandleAesCtrDma(whServerContext* ctx, uint16_t magic, int devId,
         ret = wh_Server_DmaProcessClientAddress(
             ctx, req.output.addr, &outAddr, req.output.sz,
             WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
+        outPreOk = (ret == WH_ERROR_OK);
         if (ret != WH_ERROR_OK) {
             res.dmaAddrStatus.badAddr = req.output;
         }
@@ -3550,13 +3552,16 @@ static int _HandleAesCtrDma(whServerContext* ctx, uint16_t magic, int devId,
         }
     }
 
-    /* Post-write DMA address processing for out (on success) */
-    if (ret == WH_ERROR_OK && req.output.sz > 0) {
-        ret = wh_Server_DmaProcessClientAddress(
-                ctx, req.output.addr, &outAddr, req.output.sz,
-                WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
-        if (ret == WH_ERROR_ACCESS) {
-            res.dmaAddrStatus.badAddr = req.output;
+    /* Always call POST for successful PRE, regardless of operation result */
+    if (outPreOk) {
+        int rc = wh_Server_DmaProcessClientAddress(
+            ctx, req.output.addr, &outAddr, req.output.sz,
+            WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+        if (ret == WH_ERROR_OK) {
+            ret = rc;
+            if (ret == WH_ERROR_ACCESS) {
+                res.dmaAddrStatus.badAddr = req.output;
+            }
         }
     }
     /* Clean up DMA input address (unconditionally) */
@@ -3731,8 +3736,9 @@ static int _HandleAesEcbDma(whServerContext* ctx, uint16_t magic, int devId,
     whMessageCrypto_AesEcbDmaRequest  req;
     whMessageCrypto_AesEcbDmaResponse res;
     Aes                               aes[1];
-    int                               aesInit = 0;
-    whKeyId                           portKey = WH_KEYID_ERASED;
+    int                               aesInit  = 0;
+    int                               outPreOk = 0;
+    whKeyId                           portKey  = WH_KEYID_ERASED;
 
     void*  inAddr  = NULL;
     void*  outAddr = NULL;
@@ -3834,6 +3840,7 @@ static int _HandleAesEcbDma(whServerContext* ctx, uint16_t magic, int devId,
         ret = wh_Server_DmaProcessClientAddress(
             ctx, req.output.addr, &outAddr, req.output.sz,
             WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
+        outPreOk = (ret == WH_ERROR_OK);
         if (ret != WH_ERROR_OK) {
             res.dmaAddrStatus.badAddr = req.output;
         }
@@ -3872,12 +3879,13 @@ static int _HandleAesEcbDma(whServerContext* ctx, uint16_t magic, int devId,
         }
     }
 
-    /* Post-write DMA address processing for output (on success) */
-    if (ret == WH_ERROR_OK) {
-        if (req.output.sz > 0) {
-            ret = wh_Server_DmaProcessClientAddress(
-                    ctx, req.output.addr, &outAddr, req.output.sz,
-                    WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+    /* Always call POST for successful PRE, regardless of operation result */
+    if (outPreOk) {
+        int rc = wh_Server_DmaProcessClientAddress(
+            ctx, req.output.addr, &outAddr, req.output.sz,
+            WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+        if (ret == WH_ERROR_OK) {
+            ret = rc;
             if (ret == WH_ERROR_ACCESS) {
                 res.dmaAddrStatus.badAddr = req.output;
             }
@@ -4061,8 +4069,9 @@ static int _HandleAesCbcDma(whServerContext* ctx, uint16_t magic, int devId,
     whMessageCrypto_AesCbcDmaRequest  req;
     whMessageCrypto_AesCbcDmaResponse res;
     Aes                               aes[1];
-    int                               aesInit = 0;
-    whKeyId                           portKey = WH_KEYID_ERASED;
+    int                               aesInit  = 0;
+    int                               outPreOk = 0;
+    whKeyId                           portKey  = WH_KEYID_ERASED;
 
     void*  inAddr  = NULL;
     void*  outAddr = NULL;
@@ -4170,6 +4179,7 @@ static int _HandleAesCbcDma(whServerContext* ctx, uint16_t magic, int devId,
         ret = wh_Server_DmaProcessClientAddress(
             ctx, req.output.addr, &outAddr, req.output.sz,
             WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
+        outPreOk = (ret == WH_ERROR_OK);
         if (ret != WH_ERROR_OK) {
             res.dmaAddrStatus.badAddr = req.output;
         }
@@ -4214,12 +4224,13 @@ static int _HandleAesCbcDma(whServerContext* ctx, uint16_t magic, int devId,
         }
     }
 
-    /* Post-write DMA address processing for output (on success) */
-    if (ret == WH_ERROR_OK) {
-        if (req.output.sz > 0) {
-            ret = wh_Server_DmaProcessClientAddress(
-                    ctx, req.output.addr, &outAddr, req.output.sz,
-                    WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+    /* Always call POST for successful PRE, regardless of operation result */
+    if (outPreOk) {
+        int rc = wh_Server_DmaProcessClientAddress(
+            ctx, req.output.addr, &outAddr, req.output.sz,
+            WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+        if (ret == WH_ERROR_OK) {
+            ret = rc;
             if (ret == WH_ERROR_ACCESS) {
                 res.dmaAddrStatus.badAddr = req.output;
             }
@@ -4442,8 +4453,9 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
     whMessageCrypto_AesGcmDmaRequest  req;
     whMessageCrypto_AesGcmDmaResponse res;
     Aes                               aes[1];
-    int                               aesInit = 0;
-    whKeyId                           portKey = WH_KEYID_ERASED;
+    int                               aesInit  = 0;
+    int                               outPreOk = 0;
+    whKeyId                           portKey  = WH_KEYID_ERASED;
 
     void*          inAddr  = NULL;
     void*          outAddr = NULL;
@@ -4594,6 +4606,7 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
         ret = wh_Server_DmaProcessClientAddress(
             ctx, req.output.addr, &outAddr, req.output.sz,
             WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
+        outPreOk = (ret == WH_ERROR_OK);
         if (ret != WH_ERROR_OK) {
             res.dmaAddrStatus.badAddr = req.output;
         }
@@ -4626,12 +4639,13 @@ static int _HandleAesGcmDma(whServerContext* ctx, uint16_t magic, int devId,
         }
     }
 
-    /* Post-write DMA address processing for output (on success) */
-    if (ret == WH_ERROR_OK) {
-        if (req.output.sz > 0) {
-            ret = wh_Server_DmaProcessClientAddress(
-                    ctx, req.output.addr, &outAddr, req.output.sz,
-                    WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+    /* Always call POST for successful PRE, regardless of operation result */
+    if (outPreOk) {
+        int rc = wh_Server_DmaProcessClientAddress(
+            ctx, req.output.addr, &outAddr, req.output.sz,
+            WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
+        if (ret == WH_ERROR_OK) {
+            ret = rc;
             if (ret == WH_ERROR_ACCESS) {
                 res.dmaAddrStatus.badAddr = req.output;
             }
@@ -8167,19 +8181,24 @@ static int _HandleMlDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                             (whServerDmaFlags){0});
 
                         if (ret == 0) {
+                            int rc;
+
                             ret = wh_Crypto_MlDsaSerializeKeyDer(
                                 key, req.key.sz, clientOutAddr, &keySize);
                             if (ret == 0) {
                                 res.keyId   = WH_KEYID_ERASED;
                                 res.keySize = keySize;
                             }
-                        }
-
-                        if (ret == 0) {
-                            ret = wh_Server_DmaProcessClientAddress(
-                                ctx, req.key.addr, &clientOutAddr, keySize,
+                            /* Always call POST for successful PRE. A failed
+                             * call may have written any part of the buffer */
+                            rc = wh_Server_DmaProcessClientAddress(
+                                ctx, req.key.addr, &clientOutAddr,
+                                (ret == 0) ? keySize : req.key.sz,
                                 WH_DMA_OPER_CLIENT_WRITE_POST,
                                 (whServerDmaFlags){0});
+                            if (ret == 0) {
+                                ret = rc;
+                            }
                         }
                     }
                     else {
@@ -8233,7 +8252,8 @@ static int _HandleMlDsaKeyGenDma(whServerContext* ctx, uint16_t magic,
                                     }
                                     (void)wh_Server_DmaProcessClientAddress(
                                         ctx, req.key.addr, &clientOutAddr,
-                                        keySize, WH_DMA_OPER_CLIENT_WRITE_POST,
+                                        (ret == 0) ? keySize : req.key.sz,
+                                        WH_DMA_OPER_CLIENT_WRITE_POST,
                                         (whServerDmaFlags){0});
                                 }
                                 else {
@@ -9124,18 +9144,24 @@ static int _HandleMlKemKeyGenDma(whServerContext* ctx, uint16_t magic,
                         ctx, req.key.addr, &clientOutAddr, req.key.sz,
                         WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
                     if (ret == WH_ERROR_OK) {
+                        int rc;
+
                         ret = wh_Crypto_MlKemSerializeKey(
                             key, req.key.sz, (uint8_t*)clientOutAddr, &keySize);
                         if (ret == WH_ERROR_OK) {
                             res.keyId   = WH_KEYID_ERASED;
                             res.keySize = keySize;
                         }
-                    }
-                    if (ret == WH_ERROR_OK) {
-                        ret = wh_Server_DmaProcessClientAddress(
-                            ctx, req.key.addr, &clientOutAddr, keySize,
+                        /* Always call POST for successful PRE. A failed call
+                         * may have written any part of the buffer */
+                        rc = wh_Server_DmaProcessClientAddress(
+                            ctx, req.key.addr, &clientOutAddr,
+                            (ret == WH_ERROR_OK) ? keySize : req.key.sz,
                             WH_DMA_OPER_CLIENT_WRITE_POST,
                             (whServerDmaFlags){0});
+                        if (ret == WH_ERROR_OK) {
+                            ret = rc;
+                        }
                     }
                 }
                 else {
@@ -9183,7 +9209,7 @@ static int _HandleMlKemKeyGenDma(whServerContext* ctx, uint16_t magic,
                                     }
                                     (void)wh_Server_DmaProcessClientAddress(
                                         ctx, req.key.addr, &clientOutAddr,
-                                        keySize, WH_DMA_OPER_CLIENT_WRITE_POST,
+                                        pubSize, WH_DMA_OPER_CLIENT_WRITE_POST,
                                         (whServerDmaFlags){0});
                                 }
                             }
@@ -10951,7 +10977,8 @@ static int _HandleRngDma(whServerContext* ctx, uint16_t magic, int devId,
     int                            ret = 0;
     whMessageCrypto_RngDmaRequest  req;
     whMessageCrypto_RngDmaResponse res;
-    void*                          outAddr = NULL;
+    void*                          outAddr  = NULL;
+    int                            outPreOk = 0;
 
     memset(&res, 0, sizeof(res));
 
@@ -10971,6 +10998,7 @@ static int _HandleRngDma(whServerContext* ctx, uint16_t magic, int devId,
         ret = wh_Server_DmaProcessClientAddress(
             ctx, req.output.addr, &outAddr, req.output.sz,
             WH_DMA_OPER_CLIENT_WRITE_PRE, (whServerDmaFlags){0});
+        outPreOk = (ret == WH_ERROR_OK);
         if (ret == WH_ERROR_ACCESS) {
             res.dmaAddrStatus.badAddr = req.output;
         }
@@ -10983,13 +11011,16 @@ static int _HandleRngDma(whServerContext* ctx, uint16_t magic, int devId,
         ret = wc_RNG_GenerateBlock(ctx->crypto->rng, outAddr, req.output.sz);
     }
 
-    /* Process the output address (POST operation) */
-    if (ret == WH_ERROR_OK) {
-        ret = wh_Server_DmaProcessClientAddress(
+    /* Always call POST for successful PRE, regardless of operation result */
+    if (outPreOk) {
+        int rc = wh_Server_DmaProcessClientAddress(
             ctx, req.output.addr, &outAddr, req.output.sz,
             WH_DMA_OPER_CLIENT_WRITE_POST, (whServerDmaFlags){0});
-        if (ret == WH_ERROR_ACCESS) {
-            res.dmaAddrStatus.badAddr = req.output;
+        if (ret == WH_ERROR_OK) {
+            ret = rc;
+            if (ret == WH_ERROR_ACCESS) {
+                res.dmaAddrStatus.badAddr = req.output;
+            }
         }
     }
 
