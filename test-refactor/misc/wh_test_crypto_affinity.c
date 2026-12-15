@@ -51,6 +51,7 @@
 #include "wolfssl/wolfcrypt/types.h"
 #include "wolfssl/wolfcrypt/cryptocb.h"
 #include "wolfssl/wolfcrypt/random.h"
+#include "wolfssl/wolfcrypt/sha3.h"
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_common.h"
@@ -91,6 +92,55 @@ static int _testCryptoCb(int devId, wc_CryptoInfo* info, void* ctx)
      * and wolfCrypt should fall back to software implementation */
     return CRYPTOCB_UNAVAILABLE;
 }
+
+#if defined(WOLFSSL_SHA3) && !defined(WOLFSSL_NOSHA3_256)
+typedef struct {
+    int (*updateRequest)(whClientContext* ctx, wc_Sha3* sha, const uint8_t* in,
+                         uint32_t inLen, bool* requestSent);
+    int (*updateResponse)(whClientContext* ctx, wc_Sha3* sha);
+    int (*finalRequest)(whClientContext* ctx, wc_Sha3* sha);
+    int (*finalResponse)(whClientContext* ctx, wc_Sha3* sha, uint8_t* out);
+} affinitySha3Api;
+
+/* clang-format off */
+static const affinitySha3Api affinitySha3Apis[] = {
+    {wh_Client_Sha3_256UpdateRequest, wh_Client_Sha3_256UpdateResponse,
+     wh_Client_Sha3_256FinalRequest, wh_Client_Sha3_256FinalResponse},
+#ifdef WOLFHSM_CFG_DMA
+    {wh_Client_Sha3_256DmaUpdateRequest, wh_Client_Sha3_256DmaUpdateResponse,
+     wh_Client_Sha3_256DmaFinalRequest, wh_Client_Sha3_256DmaFinalResponse},
+#endif /* WOLFHSM_CFG_DMA */
+};
+/* clang-format on */
+
+/* Hash over an update and a final request, and compare with software */
+static int _testSha3Resume(whClientContext* client, whServerContext* server,
+                           const affinitySha3Api* api)
+{
+    wc_Sha3       sha3[1];
+    const uint8_t in[WC_SHA3_256_BLOCK_SIZE + 1] = {0x03};
+    uint8_t       ref[WC_SHA3_256_DIGEST_SIZE]   = {0};
+    uint8_t       out[WC_SHA3_256_DIGEST_SIZE]   = {0};
+    bool          sent                           = false;
+
+    WH_TEST_RETURN_ON_FAIL(wc_InitSha3_256(sha3, NULL, INVALID_DEVID));
+    WH_TEST_RETURN_ON_FAIL(wc_Sha3_256_Update(sha3, in, sizeof(in)));
+    WH_TEST_RETURN_ON_FAIL(wc_Sha3_256_Final(sha3, ref));
+
+    WH_TEST_RETURN_ON_FAIL(
+        api->updateRequest(client, sha3, in, sizeof(in), &sent));
+    WH_TEST_ASSERT_RETURN(sent);
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(api->updateResponse(client, sha3));
+    WH_TEST_RETURN_ON_FAIL(api->finalRequest(client, sha3));
+    WH_TEST_RETURN_ON_FAIL(wh_Server_HandleRequestMessage(server));
+    WH_TEST_RETURN_ON_FAIL(api->finalResponse(client, sha3, out));
+    wc_Sha3_256_Free(sha3);
+
+    WH_TEST_ASSERT_RETURN(memcmp(out, ref, sizeof(out)) == 0);
+    return WH_ERROR_OK;
+}
+#endif /* WOLFSSL_SHA3 && !WOLFSSL_NOSHA3_256 */
 
 static int _cryptoAffinityTestConnectCb(void*           context,
                                         whCommConnected connected)
@@ -354,7 +404,26 @@ static int _whTest_CryptoAffinityWithCb(void)
     WH_TEST_ASSERT_RETURN(cryptoCbInvokeCount == 0);
 #endif /* WOLFHSM_CFG_DMA */
 
-    /* Test 8: NULL args validation */
+#if defined(WOLFSSL_SHA3) && !defined(WOLFSSL_NOSHA3_256)
+    /* Test 8: SHA3 resumes from the client's state, which the callback cannot
+     * see, so it must stay silent even with HW affinity. */
+    cryptoCbInvokeCount = 0;
+    rc = wh_Client_SetCryptoAffinity(client, WH_CRYPTO_AFFINITY_HW);
+    WH_TEST_ASSERT_RETURN(rc == WH_ERROR_OK);
+
+    {
+        size_t i;
+
+        for (i = 0; i < sizeof(affinitySha3Apis) / sizeof(affinitySha3Apis[0]);
+             i++) {
+            WH_TEST_RETURN_ON_FAIL(
+                _testSha3Resume(client, server, &affinitySha3Apis[i]));
+            WH_TEST_ASSERT_RETURN(cryptoCbInvokeCount == 0);
+        }
+    }
+#endif /* WOLFSSL_SHA3 && !WOLFSSL_NOSHA3_256 */
+
+    /* Test 9: NULL args validation */
     rc = wh_Client_SetCryptoAffinity(NULL, WH_CRYPTO_AFFINITY_SW);
     WH_TEST_ASSERT_RETURN(rc == WH_ERROR_BADARGS);
     rc = wh_Client_GetCryptoAffinity(NULL, &affinity);

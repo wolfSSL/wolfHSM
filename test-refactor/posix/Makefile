@@ -55,6 +55,11 @@ ifeq ($(SHAKE256_ONLY),1)
     DEF += -DWOLFHSM_CFG_TEST_NO_SHAKE128
 endif
 
+# Server without Keccak-256, to test the client's software fallback
+ifeq ($(NO_KECCAK256),1)
+    DEF += -DWOLFHSM_CFG_TEST_NO_KECCAK256
+endif
+
 # C standard
 CSTD        ?= -std=c90
 

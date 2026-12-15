@@ -5560,7 +5560,7 @@ static int _Sha3CheckRequest(const whMessageCrypto_Sha3Request* req,
 }
 
 /* Init sha and resume from the client's state */
-static int _Sha3Resume(const _Sha3VariantOps* ops, wc_Sha3* sha, int devId,
+static int _Sha3Resume(const _Sha3VariantOps* ops, wc_Sha3* sha,
                        const whMessageCrypto_Sha3Request* req)
 {
     const int keccak =
@@ -5573,7 +5573,7 @@ static int _Sha3Resume(const _Sha3VariantOps* ops, wc_Sha3* sha, int devId,
         return NOT_COMPILED_IN;
     }
 #endif /* !WOLFHSM_CFG_KECCAK256 || WOLFSSL_NO_KECCAK256 */
-    ret = ops->initFn(sha, NULL, devId);
+    ret = ops->initFn(sha, NULL, INVALID_DEVID);
     if (ret == 0) {
         memcpy(sha->s, req->resumeState.s, sizeof(sha->s));
 #if defined(WOLFHSM_CFG_KECCAK256) && !defined(WOLFSSL_NO_KECCAK256)
@@ -5609,7 +5609,7 @@ static int _Sha3Finish(const _Sha3VariantOps* ops, wc_Sha3* sha,
 }
 
 static int _HandleSha3(whServerContext* ctx, int hashType, uint16_t magic,
-                       int devId, const void* cryptoDataIn, uint16_t inSize,
+                       const void* cryptoDataIn, uint16_t inSize,
                        void* cryptoDataOut, uint16_t* outSize)
 {
     int                          ret = 0;
@@ -5643,7 +5643,7 @@ static int _HandleSha3(whServerContext* ctx, int hashType, uint16_t magic,
                                 WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ);
     }
     if (ret == 0) {
-        ret = _Sha3Resume(ops, sha, devId, &req);
+        ret = _Sha3Resume(ops, sha, &req);
     }
     if (ret == 0) {
         op = _Sha3GetOp(&req);
@@ -7444,7 +7444,7 @@ int wh_Server_HandleCryptoRequest(whServerContext* ctx, uint16_t magic,
                 case WC_HASH_TYPE_SHAKE256:
                     WH_DEBUG_SERVER("SHA3 req recv. type:%u\n",
                                     rqstHeader.algoType);
-                    ret = _HandleSha3(ctx, rqstHeader.algoType, magic, devId,
+                    ret = _HandleSha3(ctx, rqstHeader.algoType, magic,
                                       cryptoDataIn, cryptoInSize, cryptoDataOut,
                                       &cryptoOutSize);
                     if (ret != 0) {
@@ -7944,7 +7944,7 @@ static int _HandleSha512Dma(whServerContext* ctx, uint16_t magic, int devId,
 
 #if defined(WOLFSSL_SHA3)
 static int _HandleSha3Dma(whServerContext* ctx, int hashType, uint16_t magic,
-                          int devId, uint16_t seq, const void* cryptoDataIn,
+                          uint16_t seq, const void* cryptoDataIn,
                           uint16_t inSize, void* cryptoDataOut,
                           uint16_t* outSize)
 {
@@ -7994,7 +7994,7 @@ static int _HandleSha3Dma(whServerContext* ctx, int hashType, uint16_t magic,
         (const uint8_t*)cryptoDataIn + sizeof(whMessageCrypto_Sha3DmaRequest);
     outData = (uint8_t*)cryptoDataOut + sizeof(whMessageCrypto_Sha3DmaResponse);
 
-    ret = _Sha3Resume(ops, sha3, devId, &req.req);
+    ret = _Sha3Resume(ops, sha3, &req.req);
     if (ret == 0) {
         if (req.req.inSz > 0) {
             ret = ops->updateFn(sha3, inlineData, req.req.inSz);
@@ -11047,8 +11047,8 @@ int wh_Server_HandleCryptoDmaRequest(whServerContext* ctx, uint16_t magic,
                 case WC_HASH_TYPE_SHA3_512:
                 case WC_HASH_TYPE_SHAKE128:
                 case WC_HASH_TYPE_SHAKE256:
-                    ret = _HandleSha3Dma(ctx, rqstHeader.algoType, magic, devId,
-                                         seq, cryptoDataIn, cryptoInSize,
+                    ret = _HandleSha3Dma(ctx, rqstHeader.algoType, magic, seq,
+                                         cryptoDataIn, cryptoInSize,
                                          cryptoDataOut, &cryptoOutSize);
                     if (ret != 0) {
                         WH_DEBUG_SERVER("DMA SHA3 ret = %d\n", ret);

@@ -330,10 +330,17 @@ static int whTest_CryptoSha3OneshotBadArgs(whClientContext*         ctx,
 
 /* Keccak-256 is opt-in, and certifiable FIPS builds refuse it */
 #if defined(WOLFHSM_CFG_KECCAK256) && !defined(WOLFSSL_NO_KECCAK256)
-#define WH_TEST_KECCAK256
+#define WH_TEST_SHA3_KECCAK_RC WH_ERROR_OK
+#else
+#define WH_TEST_SHA3_KECCAK_RC NOT_COMPILED_IN
 #endif /* WOLFHSM_CFG_KECCAK256 && !WOLFSSL_NO_KECCAK256 */
 
-#if defined(WH_TEST_KECCAK256) && !defined(WOLFSSL_NOSHA3_256)
+#if defined(WOLFSSL_HASH_FLAGS) && !defined(WOLFSSL_NO_KECCAK256) && \
+    !defined(WOLFSSL_NOSHA3_256)
+#define WH_TEST_KECCAK256
+#endif
+
+#ifdef WH_TEST_KECCAK256
 /* A devId bound to the DMA-only callback, which has no non-DMA fallback */
 #define WH_TEST_SHA3_DMA_DEVID 0x57534433 /* "WSD3" */
 
@@ -365,23 +372,27 @@ static int whTest_Sha3KeccakHash(whClientContext* ctx, int devId, word32 flags,
     return ret;
 }
 
-/* Keccak-256 must run on the server and match the software reference */
+/* The request must reach the server. If it refuses Keccak-256, the direct APIs
+ * return its error and wolfCrypt falls back to software. */
 static int whTest_Sha3KeccakPath(whClientContext* ctx, const char* path,
                                  int devId,
                                  int (*fn)(whClientContext*, wc_Sha3*,
                                            const uint8_t*, uint32_t, uint8_t*),
                                  const uint8_t* ref)
 {
-    const uint16_t seq = ctx->comm->seq;
+    const uint16_t seq      = ctx->comm->seq;
+    const int      expected = (fn != NULL) ? WH_TEST_SHA3_KECCAK_RC : 0;
     uint8_t        out[WC_SHA3_256_DIGEST_SIZE];
     int            ret;
 
     ret = whTest_Sha3KeccakHash(ctx, devId, WC_HASH_SHA3_KECCAK256, fn, out);
-    if (ret != 0) {
-        WH_ERROR_PRINT("Keccak %s failed: %d\n", path, ret);
-        return ret;
+    if (ret != expected) {
+        WH_ERROR_PRINT("Keccak %s returned %d, expected %d\n", path, ret,
+                       expected);
+        return -1;
     }
-    if ((seq == ctx->comm->seq) || (memcmp(out, ref, sizeof(out)) != 0)) {
+    if ((seq == ctx->comm->seq) ||
+        ((ret == 0) && (memcmp(out, ref, sizeof(out)) != 0))) {
         WH_ERROR_PRINT("Keccak %s not on the server or wrong\n", path);
         return -1;
     }
@@ -438,7 +449,7 @@ static int whTest_CryptoSha3Keccak(whClientContext* ctx, int devId)
     }
     return ret;
 }
-#endif /* WH_TEST_KECCAK256 && !WOLFSSL_NOSHA3_256 */
+#endif /* WH_TEST_KECCAK256 */
 
 /* Per-variant native async test. Exercises: basic single round, pure-buffer
  * fill, multi-round, and oversized-input rejection. */
@@ -684,7 +695,7 @@ static int _whTest_CryptoSha3Sync(whClientContext* ctx, int devId)
         if (ret != 0)
             break;
     }
-#if defined(WH_TEST_KECCAK256) && !defined(WOLFSSL_NOSHA3_256)
+#ifdef WH_TEST_KECCAK256
     if (ret == 0) {
         ret = whTest_CryptoSha3Keccak(ctx, devId);
     }
@@ -828,12 +839,6 @@ static int _whTest_Sha3RawRequests(whClientContext* ctx, int hashType, int dma,
 }
 
 #define WH_TEST_SHA3_RAW_CNT(a) ((uint32_t)(sizeof(a) / sizeof((a)[0])))
-
-#ifdef WH_TEST_KECCAK256
-#define WH_TEST_SHA3_KECCAK_RC WH_ERROR_OK
-#else
-#define WH_TEST_SHA3_KECCAK_RC NOT_COMPILED_IN
-#endif /* WH_TEST_KECCAK256 */
 
 /* The server must check requests itself rather than trust the client */
 static int _whTest_Sha3ServerRequests(whClientContext* ctx, const char* name,

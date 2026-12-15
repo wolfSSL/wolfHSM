@@ -3102,9 +3102,9 @@ int wh_Client_Sha512DmaFinalResponse(whClientContext* ctx, wc_Sha512* sha,
  * before issuing any other async request on the same ctx.
  *
  * Keccak-mode SHA3-256 contexts (sha->flags & WC_HASH_SHA3_KECCAK256) are
- * hashed on the server, with no software fallback. A server without
- * WOLFHSM_CFG_KECCAK256 returns NOT_COMPILED_IN. Other variants with the flag
- * return BADARGS.
+ * hashed on the server. When WOLFHSM_CFG_KECCAK256 is not defined, the server
+ * returns NOT_COMPILED_IN, and the wolfCrypt API falls back to software.
+ * Other variants with the flag return BADARGS.
  */
 
 #ifndef WOLFSSL_NOSHA3_224

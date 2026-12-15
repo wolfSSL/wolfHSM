@@ -53,7 +53,9 @@
 #ifndef WOLFHSM_CFG_NO_CRYPTO
 #define WOLFHSM_CFG_KEYWRAP
 #define WOLFHSM_CFG_PORTKEY
+#ifndef WOLFHSM_CFG_TEST_NO_KECCAK256
 #define WOLFHSM_CFG_KECCAK256
+#endif
 #endif
 
 /* Test-only SHE key management APIs. Bypass authenticated update protocols. */
