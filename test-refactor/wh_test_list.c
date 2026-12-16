@@ -52,6 +52,7 @@ WH_TEST_DECL(whTest_DmaNonCoherent);
 WH_TEST_DECL(whTest_PortKey);
 WH_TEST_DECL(whTest_PortKeyCrypto);
 WH_TEST_DECL(whTest_KeystoreReqSize);
+WH_TEST_DECL(whTest_KeyExportPublicDma);
 WH_TEST_DECL(whTest_MessageNvmTranslate);
 WH_TEST_DECL(whTest_MultiClient);
 WH_TEST_DECL(whTest_Lock);
@@ -135,6 +136,7 @@ const whTestCase whTestsMisc[] = {
     {"whTest_CryptoAffinity",      whTest_CryptoAffinity     },
     {"whTest_CryptoAesGcmDmaAad",  whTest_CryptoAesGcmDmaAad },
     {"whTest_KeystoreReqSize",     whTest_KeystoreReqSize    },
+    {"whTest_KeyExportPublicDma",  whTest_KeyExportPublicDma },
     {"whTest_MessageNvmTranslate", whTest_MessageNvmTranslate},
     {"whTest_MultiClient",         whTest_MultiClient        },
     {"whTest_PortKey",             whTest_PortKey            },
