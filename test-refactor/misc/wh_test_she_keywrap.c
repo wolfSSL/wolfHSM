@@ -49,7 +49,7 @@
 #if defined(WOLFHSM_CFG_SHE_EXTENSION) && !defined(WOLFHSM_CFG_NO_CRYPTO) && \
     defined(WOLFHSM_CFG_KEYWRAP) && defined(WOLFHSM_CFG_ENABLE_CLIENT) &&    \
     defined(WOLFHSM_CFG_ENABLE_SERVER) && !defined(NO_AES) &&                \
-    defined(HAVE_AESGCM)
+    defined(HAVE_AESGCM) && defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
 
 #include <stdint.h>
 #include <string.h>
@@ -1149,4 +1149,5 @@ int whTest_SheKeywrapInterop(void* ctx)
 
 #endif /* WOLFHSM_CFG_SHE_EXTENSION && !WOLFHSM_CFG_NO_CRYPTO && \
           WOLFHSM_CFG_KEYWRAP && WOLFHSM_CFG_ENABLE_CLIENT &&    \
-          WOLFHSM_CFG_ENABLE_SERVER && !NO_AES && HAVE_AESGCM */
+          WOLFHSM_CFG_ENABLE_SERVER && !NO_AES && HAVE_AESGCM && \
+          WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */

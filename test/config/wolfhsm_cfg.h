@@ -67,7 +67,9 @@
 #define WOLFHSM_CFG_TEST_ALLOW_PERSISTENT_NVM_ARTIFACTS
 
 /* Test-only SHE key management APIs. Bypass authenticated update protocols. */
+#ifndef WOLFHSM_CFG_TEST_NO_SHE_TEST_KEY_MGMT
 #define WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
+#endif
 
 #define WOLFHSM_CFG_ENABLE_TIMEOUT
 

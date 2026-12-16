@@ -731,6 +731,45 @@ int whTest_SheStateGate(whServerContext* server)
     return 0;
 }
 
+#ifndef WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
+/* Without the test key management APIs the server must refuse the
+ * unauthenticated PRE_PROGRAM_KEY and DESTROY_KEY actions. */
+int whTest_SheTestKeyMgmtRejected(whServerContext* server)
+{
+    const uint16_t actions[] = {WH_SHE_PRE_PROGRAM_KEY, WH_SHE_DESTROY_KEY};
+    uint8_t        req_packet[WH_SHE_KEY_SZ]  = {0};
+    uint8_t        resp_packet[WH_SHE_KEY_SZ] = {0};
+    uint16_t       resp_size;
+    uint32_t       i;
+    int            ret;
+
+    if (server == NULL) {
+        return WH_ERROR_BADARGS;
+    }
+    WH_TEST_ASSERT_RETURN(server->she != NULL);
+
+    /* Pass the state gate so only the dispatch can refuse the actions. */
+    server->she->uidSet  = 1;
+    server->she->sbState = TEST_SHE_SB_STATE_SUCCESS;
+
+    for (i = 0; i < sizeof(actions) / sizeof(actions[0]); i++) {
+        resp_size = 1;
+
+        ret = wh_Server_HandleSheRequest(server, WH_COMM_MAGIC_NATIVE,
+                                         actions[i], sizeof(req_packet),
+                                         req_packet, &resp_size, resp_packet);
+        WH_TEST_ASSERT_RETURN(ret == WH_ERROR_BADARGS);
+        WH_TEST_ASSERT_RETURN(resp_size == 0);
+    }
+
+    memset(server->she, 0, sizeof(*server->she));
+
+    WH_TEST_PRINT("SHE test key management rejected test SUCCESS\n");
+
+    return 0;
+}
+#endif /* !WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
+
 /* Read the persisted PRNG_SEED, check it moved on from prevSeed, then check
  * the keystore hands back that same value rather than a stale cached copy.
  * Leaves the persisted seed in prevSeed for the next step. */

@@ -190,6 +190,12 @@ ifeq ($(SHE_GLOBAL),1)
     DEF += -DWOLFHSM_CFG_SHE_GLOBAL_KEYS
 endif
 
+# SHE without the test-only key management APIs. Implies SHE=1.
+ifeq ($(SHE_NO_TEST_KEYS),1)
+    DEF += -DWOLFHSM_CFG_SHE_EXTENSION
+    DEF += -DWOLFHSM_CFG_TEST_NO_SHE_TEST_KEY_MGMT
+endif
+
 # Build with the global keys feature disabled
 ifeq ($(NOGLOBALKEYS),1)
     DEF += -DWOLFHSM_CFG_TEST_NO_GLOBAL_KEYS

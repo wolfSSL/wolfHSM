@@ -101,7 +101,8 @@ enum {
 #define WH_SHE_INTEROP_KEK_ID 0x20
 #endif /* WOLFHSM_CFG_KEYWRAP && HAVE_AESGCM */
 
-#ifdef WOLFHSM_CFG_ENABLE_CLIENT
+#if defined(WOLFHSM_CFG_ENABLE_CLIENT) && \
+    defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
 /* Helper function to destroy a SHE key so the unit tests don't
  * leak NVM objects across invocations. Necessary, as SHE doesn't expose a
  * destroy key API since SHE keys are supposed to be fixed hardware keys */
@@ -1498,7 +1499,8 @@ exit_wp:
 #endif /* WOLFHSM_CFG_TEST_POSIX && WOLFHSM_CFG_ENABLE_CLIENT && \
           WOLFHSM_CFG_ENABLE_SERVER */
 
-#endif /* WOLFHSM_CFG_ENABLE_CLIENT */
+#endif /* WOLFHSM_CFG_ENABLE_CLIENT && \
+          WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
 
 #ifdef WOLFHSM_CFG_ENABLE_SERVER
 #if defined(WOLFHSM_CFG_KEYWRAP) && defined(HAVE_AESGCM)
@@ -1589,7 +1591,9 @@ static int whTest_ShePreInitKeyMgmtRejected(whClientConfig* config)
 {
     int             ret                = 0;
     whClientContext client[1]          = {0};
+#ifdef WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
     uint8_t         key[WH_SHE_KEY_SZ] = {0};
+#endif
     uint32_t        outClientId        = 0;
     uint32_t        outServerId        = 0;
 
@@ -1599,6 +1603,7 @@ static int whTest_ShePreInitKeyMgmtRejected(whClientConfig* config)
 
     WH_TEST_RETURN_ON_FAIL(wh_Client_Init(client, config));
 
+#ifdef WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
     ret = wh_Client_ShePreProgramKey(client, WH_SHE_BOOT_MAC_KEY_ID, 0, 0, key,
                                      sizeof(key));
     if (ret != WH_ERROR_ACCESS) {
@@ -1614,6 +1619,7 @@ static int whTest_ShePreInitKeyMgmtRejected(whClientConfig* config)
         ret = WH_ERROR_ABORTED;
         goto exit_preinit;
     }
+#endif /* WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
 
     /* Verify SET_UID and GET_ID are also rejected before COMM INIT */
     {
@@ -1654,6 +1660,7 @@ static int whTest_ShePreInitKeyMgmtRejected(whClientConfig* config)
             goto exit_preinit;
         }
     }
+#ifdef WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
     ret = wh_Client_ShePreProgramKey(client, WH_SHE_BOOT_MAC_KEY_ID, 0, 0, key,
                                      sizeof(key));
     if (ret != 0) {
@@ -1665,6 +1672,7 @@ static int whTest_ShePreInitKeyMgmtRejected(whClientConfig* config)
         WH_ERROR_PRINT("post-init SheDestroyKey failed %d\n", ret);
         goto exit_preinit;
     }
+#endif /* WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
     {
         uint8_t challenge[WH_SHE_KEY_SZ] = {0};
         uint8_t outUid[WH_SHE_UID_SZ]    = {0};
@@ -3285,7 +3293,8 @@ static int wh_She_TestLoadKeyOversizedSlot(void)
 #if defined(WOLFHSM_CFG_TEST_POSIX) && defined(WOLFHSM_CFG_ENABLE_CLIENT) && \
     defined(WOLFHSM_CFG_ENABLE_SERVER)
 
-#if defined(WOLFHSM_CFG_KEYWRAP) && defined(HAVE_AESGCM)
+#if defined(WOLFHSM_CFG_KEYWRAP) && defined(HAVE_AESGCM) && \
+    defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
 /*
  * SHE <-> keywrap reboot interop, run across two server sessions to model a
  * power cycle. Each wh_ClientServer_MemThreadTest() call builds a fresh server
@@ -3547,7 +3556,8 @@ static int wh_She_TestWrappedInterop(void)
     }
     return wh_ClientServer_MemThreadTest(_SheInteropRestore);
 }
-#endif /* WOLFHSM_CFG_KEYWRAP && HAVE_AESGCM */
+#endif /* WOLFHSM_CFG_KEYWRAP && HAVE_AESGCM && \
+          WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
 
 int whTest_She(void)
 {
@@ -3565,6 +3575,7 @@ int whTest_She(void)
     WH_TEST_PRINT("Testing SHE: NVM saves reclaim old copies...\n");
     WH_TEST_RETURN_ON_FAIL(wh_She_TestSaveReclaim());
     WH_TEST_RETURN_ON_FAIL(wh_She_TestLoadKeyOversizedSlot());
+#ifdef WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT
     WH_TEST_PRINT("Testing SHE: (pthread) mem core flow...\n");
     WH_TEST_RETURN_ON_FAIL(
         wh_ClientServer_MemThreadTest(whTest_SheClientConfig));
@@ -3574,12 +3585,15 @@ int whTest_She(void)
     WH_TEST_PRINT("Testing SHE: (pthread) mem write protect...\n");
     WH_TEST_RETURN_ON_FAIL(
         wh_ClientServer_MemThreadTest(whTest_SheWriteProtect));
+#if defined(WOLFHSM_CFG_KEYWRAP) && defined(HAVE_AESGCM)
+    WH_TEST_PRINT("Testing SHE: (pthread) wrapped-key reboot interop...\n");
+    WH_TEST_RETURN_ON_FAIL(wh_She_TestWrappedInterop());
+#endif
+#endif /* WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
     WH_TEST_PRINT("Testing SHE: (pthread) mem pre-init key mgmt gate...\n");
     WH_TEST_RETURN_ON_FAIL(
         wh_ClientServer_MemThreadTest(whTest_ShePreInitKeyMgmtRejected));
 #if defined(WOLFHSM_CFG_KEYWRAP) && defined(HAVE_AESGCM)
-    WH_TEST_PRINT("Testing SHE: (pthread) wrapped-key reboot interop...\n");
-    WH_TEST_RETURN_ON_FAIL(wh_She_TestWrappedInterop());
     WH_TEST_PRINT("Testing SHE: (pthread) NVM-less wrapped-key flow...\n");
     WH_TEST_RETURN_ON_FAIL(whTest_SheNoNvm());
 #endif

@@ -174,9 +174,10 @@ int whTest_ClientConfig(whClientConfig* clientCfg)
 
 #endif /* !WOLFHSM_CFG_NO_CRYPTO */
 
-#if defined(WOLFHSM_CFG_SHE_EXTENSION)
+#if defined(WOLFHSM_CFG_SHE_EXTENSION) && \
+    defined(WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT)
     WH_TEST_RETURN_ON_FAIL(whTest_SheClientConfig(clientCfg));
-#endif /* WOLFHSM_CFG_SHE_EXTENSION */
+#endif /* WOLFHSM_CFG_SHE_EXTENSION && WOLFHSM_CFG_SHE_ENABLE_TEST_KEY_MGMT */
 
 #if defined(WOLFHSM_CFG_TEST_WOLFCRYPTTEST)
     WH_TEST_RETURN_ON_FAIL(whTest_WolfCryptTestCfg(clientCfg));
