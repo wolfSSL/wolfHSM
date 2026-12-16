@@ -101,14 +101,11 @@
 #define WH_TEST_DMA_MODE_CNT 1
 #endif
 
-/* First dispatch mode for large-data tests. LARGE_DATA_DMA_ONLY skips the std
- * path, so without a DMA mode the loops run nothing */
-#if !defined(WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY)
-#define WH_TEST_DMA_MODE_FIRST 0
-#elif WH_TEST_DMA_MODE_CNT > 1
+/* First dispatch mode for large-data tests; LARGE_DATA_DMA_ONLY skips std */
+#ifdef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
 #define WH_TEST_DMA_MODE_FIRST 1
 #else
-#define WH_TEST_DMA_MODE_FIRST WH_TEST_DMA_MODE_CNT
+#define WH_TEST_DMA_MODE_FIRST 0
 #endif
 
 /*
