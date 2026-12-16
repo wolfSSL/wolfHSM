@@ -588,19 +588,38 @@ WH_UTILS_STATIC_ASSERT(
     "WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE too large for WOLFHSM_CFG_COMM_DATA_LEN");
 
 WH_UTILS_STATIC_ASSERT(
+    (uint32_t)sizeof(whMessageKeystore_KeyWrapResponse) +
+            (uint32_t)WH_KEYWRAP_AES_GCM_MAX_WRAPPED_KEY_SIZE <=
+        (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
+    "WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE too large for WOLFHSM_CFG_COMM_DATA_LEN");
+
+WH_UTILS_STATIC_ASSERT(
+    (uint32_t)sizeof(whMessageKeystore_KeyWrapExportResponse) +
+            (uint32_t)WH_KEYWRAP_AES_GCM_MAX_WRAPPED_KEY_SIZE <=
+        (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
+    "WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE too large for WOLFHSM_CFG_COMM_DATA_LEN");
+
+WH_UTILS_STATIC_ASSERT(
     (uint32_t)sizeof(whMessageKeystore_KeyUnwrapAndExportRequest) +
-            (uint32_t)WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE <=
+            (uint32_t)WH_KEYWRAP_AES_GCM_MAX_WRAPPED_KEY_SIZE <=
         (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
     "WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE too large for WOLFHSM_CFG_COMM_DATA_LEN");
 
 WH_UTILS_STATIC_ASSERT(
     (uint32_t)sizeof(whMessageKeystore_KeyUnwrapAndCacheRequest) +
-            (uint32_t)WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE <=
+            (uint32_t)WH_KEYWRAP_AES_GCM_MAX_WRAPPED_KEY_SIZE <=
         (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
     "WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE too large for WOLFHSM_CFG_COMM_DATA_LEN");
 
 WH_UTILS_STATIC_ASSERT((uint32_t)sizeof(whMessageKeystore_DataWrapRequest) +
                                (uint32_t)WOLFHSM_CFG_KEYWRAP_MAX_DATA_SIZE <=
+                           (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
+                       "WOLFHSM_CFG_KEYWRAP_MAX_DATA_SIZE too large for "
+                       "WOLFHSM_CFG_COMM_DATA_LEN");
+
+WH_UTILS_STATIC_ASSERT((uint32_t)sizeof(whMessageKeystore_DataWrapResponse) +
+                               (uint32_t)WOLFHSM_CFG_KEYWRAP_MAX_DATA_SIZE +
+                               (uint32_t)WH_KEYWRAP_AES_GCM_HEADER_SIZE <=
                            (uint32_t)WOLFHSM_CFG_COMM_DATA_LEN,
                        "WOLFHSM_CFG_KEYWRAP_MAX_DATA_SIZE too large for "
                        "WOLFHSM_CFG_COMM_DATA_LEN");
@@ -613,11 +632,22 @@ WH_UTILS_STATIC_ASSERT((uint32_t)sizeof(whMessageKeystore_DataUnwrapRequest) +
                        "WOLFHSM_CFG_KEYWRAP_MAX_DATA_SIZE too large for "
                        "WOLFHSM_CFG_COMM_DATA_LEN");
 
-/* The defaults derive from this overhead, so it must cover the widest header */
+/* The defaults derive from these overheads, so they must cover the headers */
 WH_UTILS_STATIC_ASSERT((uint32_t)sizeof(whMessageKeystore_KeyWrapRequest) +
                                (uint32_t)sizeof(whNvmMetadata) <=
                            (uint32_t)WH_KEYWRAP_MAX_REQ_OVERHEAD,
                        "WH_KEYWRAP_MAX_REQ_OVERHEAD is too small");
+
+WH_UTILS_STATIC_ASSERT((uint32_t)sizeof(whMessageKeystore_DataWrapResponse) +
+                               (uint32_t)WH_KEYWRAP_AES_GCM_HEADER_SIZE <=
+                           (uint32_t)WH_KEYWRAP_MAX_REQ_OVERHEAD,
+                       "WH_KEYWRAP_MAX_REQ_OVERHEAD is too small");
+
+WH_UTILS_STATIC_ASSERT((uint32_t)sizeof(whMessageKeystore_KeyWrapResponse) +
+                               (uint32_t)WH_KEYWRAP_AES_GCM_HEADER_SIZE +
+                               (uint32_t)sizeof(whNvmMetadata) <=
+                           (uint32_t)WH_KEYWRAP_MAX_KEY_OVERHEAD,
+                       "WH_KEYWRAP_MAX_KEY_OVERHEAD is too small");
 #endif /* WOLFHSM_CFG_KEYWRAP */
 
 #endif /* !WOLFHSM_WH_MESSAGE_KEYSTORE_H_ */
