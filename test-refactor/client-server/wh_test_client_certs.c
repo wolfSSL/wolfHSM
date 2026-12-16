@@ -60,13 +60,6 @@
 #define CERT_DMA_MODE_CNT 1
 #endif
 
-/* Chains are too large for the comm buffer of a large data DMA only target */
-#ifdef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
-#define CERT_DMA_MODE_FIRST 1
-#else
-#define CERT_DMA_MODE_FIRST 0
-#endif
-
 /* Never a server result, so a call that does not set out_rc fails its check */
 #define RC_UNSET INT32_MIN
 
@@ -350,6 +343,7 @@ static int _checkLeafPubKey(whClientContext* ctx, int useDma, whKeyId keyId)
 }
 
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
 /*
  * Verify that wh_Client_CertReadTrusted reports WH_ERROR_BUFFER_SIZE
  * and updates the cert_len out-param when the caller buffer is too
@@ -391,6 +385,7 @@ static int _whTest_CertReadTrustedSmallBuffer(whClientContext* ctx)
 
     return WH_ERROR_OK;
 }
+#endif /* !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
 /* Single and multi-root verify of certs and chains against roots A and B */
 static int _whTest_CertVerifyChains(whClientContext* ctx, int useDma,
@@ -635,9 +630,12 @@ int whTest_ClientCerts(whClientContext* ctx)
     WH_TEST_RETURN_ON_FAIL(wh_Client_CertInit(ctx, &out_rc));
     WH_TEST_ASSERT_RETURN(out_rc == WH_ERROR_OK);
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
     WH_TEST_RETURN_ON_FAIL(_whTest_CertReadTrustedSmallBuffer(ctx));
+#endif
 
-    for (useDma = CERT_DMA_MODE_FIRST; useDma < CERT_DMA_MODE_CNT; useDma++) {
+    for (useDma = WH_TEST_DMA_MODE_FIRST; useDma < CERT_DMA_MODE_CNT;
+         useDma++) {
         for (i = 0; i < ARRAY_SIZE(_subtests); i++) {
             ret = _runSubtest(ctx, useDma, _subtests[i]);
             if (ret != WH_ERROR_OK) {
