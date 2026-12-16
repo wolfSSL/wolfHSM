@@ -391,8 +391,11 @@ int wh_Server_DmaRegisterCb(struct whServerContext_t* server,
  * memcpy when copying to and from client memory. This is useful if standard
  * memcpy cannot be used to copy data back and forth between the client, even
  * after client addresses are transformed through the standard DMA callbacks
- * (e.g. if client memory can only be accessed though a hardware FIFO or register
- * interface)
+ * (e.g. if client memory can only be accessed through a hardware FIFO or
+ * register interface).
+ *
+ * Only whServerDma_CopyFromClient() and whServerDma_CopyToClient() use it;
+ * other DMA handlers access client memory through the DMA callback's pointer.
  * @param[in] server Pointer to the server context.
  * @param[in] cb The custom memory copy callback handler to register.
  * @return int Returns WH_ERROR_OK on success, or WH_ERROR_BADARGS if the
