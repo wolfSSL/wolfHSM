@@ -64,6 +64,10 @@
 #define BUFFER_SIZE 4096
 
 #define WH_TEST_EXPORT_KEY_ID ((whKeyId)0x7E)
+/* Largest DER the server stages in the comm buffer */
+#define WH_TEST_EXPORT_STAGE_MAX \
+    (WOLFHSM_CFG_COMM_DATA_LEN - \
+     sizeof(whMessageKeystore_ExportPublicDmaResponse))
 #define WH_TEST_PUB_DER_MAX 128
 
 #if defined(WOLFSSL_HAVE_MLDSA) && defined(WOLFSSL_MLDSA_PUBLIC_KEY) && \
@@ -243,6 +247,18 @@ static int _whTest_ExportPublicDmaDirect(whServerContext* server, uint16_t algo,
     for (i = pubDerSz; i < sizeof(_mappedBuf); i++) {
         WH_TEST_ASSERT_RETURN(_mappedBuf[i] == 0);
     }
+
+    /* One byte short gets NOSPACE on the staged or the direct path */
+    _mappedBuf[pubDerSz - 1] = (uint8_t)~pubDer[pubDerSz - 1];
+    WH_TEST_ASSERT_RETURN(_ExportPublicDma(server, algo, (uintptr_t)&_clientTag,
+                                           pubDerSz - 1,
+                                           &resp) == WH_ERROR_NOSPACE);
+    WH_TEST_ASSERT_RETURN(_mappedBuf[pubDerSz - 1] ==
+                          (uint8_t)~pubDer[pubDerSz - 1]);
+    WH_TEST_ASSERT_RETURN(
+        _lastWritePreLen ==
+        ((pubDerSz - 1 > WH_TEST_EXPORT_STAGE_MAX) ? pubDerSz - 1 : 0));
+    WH_TEST_ASSERT_RETURN(_lastWritePostLen == _lastWritePreLen);
     return 0;
 }
 

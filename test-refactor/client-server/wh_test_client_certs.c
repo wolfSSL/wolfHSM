@@ -25,8 +25,9 @@
 
 #include "wolfhsm/wh_settings.h"
 
-#if defined(WOLFHSM_CFG_CERTIFICATE_MANAGER) \
-    && !defined(WOLFHSM_CFG_NO_CRYPTO)
+#if defined(WOLFHSM_CFG_CERTIFICATE_MANAGER) && \
+    !defined(WOLFHSM_CFG_NO_CRYPTO) &&          \
+    !defined(WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY)
 
 #include <stdint.h>
 
@@ -90,4 +91,5 @@ int whTest_ClientCerts(whClientContext* ctx)
     return WH_ERROR_OK;
 }
 
-#endif /* WOLFHSM_CFG_CERTIFICATE_MANAGER && !WOLFHSM_CFG_NO_CRYPTO */
+#endif /* WOLFHSM_CFG_CERTIFICATE_MANAGER && !WOLFHSM_CFG_NO_CRYPTO && \
+          !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */

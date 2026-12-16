@@ -55,6 +55,7 @@
     !defined(WOLFSSL_DILITHIUM_NO_SIGN) &&   \
     !defined(WOLFSSL_DILITHIUM_NO_MAKE_KEY) && !defined(WOLFSSL_NO_ML_DSA_44)
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
 static int _whTest_CryptoMlDsaClient(whClientContext* ctx)
 {
     int      devId = WH_CLIENT_DEVID(ctx);
@@ -347,6 +348,7 @@ static int _whTest_CryptoMlDsaCacheKeyAndExportPublic(whClientContext* ctx)
     return ret;
 }
 #endif /* WOLFSSL_MLDSA_PUBLIC_KEY */
+#endif /* !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
 #ifdef WOLFHSM_CFG_DMA
 static int _whTest_CryptoMlDsaDmaClient(whClientContext* ctx)
@@ -433,6 +435,17 @@ static int _whTest_CryptoMlDsaDmaClient(whClientContext* ctx)
             memcmp(key_der1, key_der2, key_der1_len) != 0) {
             WH_ERROR_PRINT("Exported key does not match generated key\n");
             ret = -1;
+        }
+    }
+
+    /* Signing caches the key again, so free this slot first */
+    if (keyImported) {
+        int evict_ret = wh_Client_KeyEvict(ctx, keyId);
+        if (evict_ret != 0) {
+            WH_ERROR_PRINT("Failed to evict ML-DSA key: %d\n", evict_ret);
+            if (ret == 0) {
+                ret = evict_ret;
+            }
         }
     }
 
@@ -539,16 +552,6 @@ static int _whTest_CryptoMlDsaDmaClient(whClientContext* ctx)
                                    "context\n");
                     ret = -1;
                 }
-            }
-        }
-    }
-
-    if (keyImported) {
-        int evict_ret = wh_Client_KeyEvict(ctx, keyId);
-        if (evict_ret != 0) {
-            WH_ERROR_PRINT("Failed to evict ML-DSA key: %d\n", evict_ret);
-            if (ret == 0) {
-                ret = evict_ret;
             }
         }
     }
@@ -1290,6 +1293,7 @@ static int whTest_CryptoMlDsaWolfCryptImpl(whClientContext* ctx, int devId)
     return ret;
 }
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
 /* Exercises wh_Client_MlDsaSign with an undersized output buffer: must return
  * WH_ERROR_BUFFER_SIZE and report a required length greater than the buffer. */
 static int _whTest_CryptoMlDsaBufferTooSmall(whClientContext* ctx)
@@ -1347,6 +1351,7 @@ done:
     wc_MlDsaKey_Free(key);
     return ret;
 }
+#endif /* !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
 /* Cache keygen argument checks, including WH_NVM_FLAGS_EPHEMERAL */
 static int _whTest_CryptoMlDsaMakeCacheKeyArgs(whClientContext* ctx)
@@ -1408,19 +1413,21 @@ int whTest_Crypto_MlDsa(whClientContext* ctx)
      * handled by both the standard and DMA dispatch paths, so loop over every
      * dispatch mode. The wh_Client_MlDsa* direct-API tests below manage the
      * dispatch mode themselves. */
-    for (i = 0; i < WH_TEST_DMA_MODE_CNT; i++) {
+    for (i = WH_TEST_DMA_MODE_FIRST; i < WH_TEST_DMA_MODE_CNT; i++) {
         (void)wh_Client_SetDmaMode(ctx, i);
         WH_TEST_RETURN_ON_FAIL(
             whTest_CryptoMlDsaWolfCryptImpl(ctx, WH_CLIENT_DEVID(ctx)));
     }
-    (void)wh_Client_SetDmaMode(ctx, 0);
+    (void)wh_Client_SetDmaMode(ctx, WH_TEST_DMA_MODE_FIRST);
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaClient(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaExportPublicKey(ctx));
 #ifdef WOLFSSL_MLDSA_PUBLIC_KEY
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaCacheKeyAndExportPublic(ctx));
 #endif
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaBufferTooSmall(ctx));
+#endif
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaMakeCacheKeyArgs(ctx));
 #ifdef WOLFHSM_CFG_DMA
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaDmaClient(ctx));
@@ -1435,6 +1442,7 @@ int whTest_Crypto_MlDsa(whClientContext* ctx)
     defined(WOLFHSM_CFG_DMA)
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaVerifyOnlyDma(ctx));
 #endif
+    (void)wh_Client_SetDmaMode(ctx, 0);
     (void)ctx;
     return 0;
 }
