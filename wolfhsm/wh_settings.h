@@ -160,10 +160,16 @@
  *      Default: Not defined
  *
  *  WOLFHSM_CFG_SERVER_KEYCACHE_COUNT - Number of RAM keys
- *      Default: 8
+ *      Default: 8, or 16 with WOLFHSM_CFG_SHE_EXTENSION
  *
  *  WOLFHSM_CFG_SERVER_KEYCACHE_BUFSIZE - Size of each key in RAM
- *      Default: 1200
+ *      Default: 256
+ *
+ *  WOLFHSM_CFG_SERVER_KEYCACHE_BIG_COUNT - Number of big RAM keys
+ *      Default: 3
+ *
+ *  WOLFHSM_CFG_SERVER_KEYCACHE_BIG_BUFSIZE - Size of each big key in RAM
+ *      Default: 8192 with ML-DSA, ML-KEM, LMS or XMSS, otherwise 1200
  *
  *  WOLFHSM_CFG_SERVER_KDF_MAX_KEY_SIZE - Largest cached key usable as a KDF
  *      input (HKDF IKM, CMAC-KDF Z)

@@ -95,8 +95,8 @@ These macros size the server-side key cache. The cache is split into "regular" s
 |---|---|---|
 | `WOLFHSM_CFG_SERVER_KEYCACHE_COUNT` | `8` (`16` with `WOLFHSM_CFG_SHE_EXTENSION`) | Number of regular RAM key-cache slots on the server. The SHE default holds all sixteen SHE slots at once. |
 | `WOLFHSM_CFG_SERVER_KEYCACHE_BUFSIZE` | `256` | Size, in bytes, of each regular key-cache slot. |
-| `WOLFHSM_CFG_SERVER_KEYCACHE_BIG_COUNT` | `1` | Number of "big" RAM key-cache slots on the server, used for large keys (e.g. RSA, ML-DSA). |
-| `WOLFHSM_CFG_SERVER_KEYCACHE_BIG_BUFSIZE` | `1200` | Size, in bytes, of each big key-cache slot. Should be at least the largest key the server is expected to hold (e.g. ~1024 bytes for an RSA-4096 private key). |
+| `WOLFHSM_CFG_SERVER_KEYCACHE_BIG_COUNT` | `3` | Number of "big" RAM key-cache slots on the server, used for large keys (e.g. RSA, ML-DSA). |
+| `WOLFHSM_CFG_SERVER_KEYCACHE_BIG_BUFSIZE` | `8192` with ML-DSA, ML-KEM, LMS or XMSS enabled, otherwise `1200` | Size, in bytes, of each big key-cache slot. Should be at least the largest key the server is expected to hold (e.g. ~1024 bytes for an RSA-4096 private key). |
 
 ## NVM Storage
 
