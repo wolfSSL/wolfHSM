@@ -154,9 +154,6 @@ ifeq ($(SMALL_COMM),1)
     ifeq ($(DMA_ALIGNED_PADDED_OUTPUT),1)
         $(error "SMALL_COMM=1 does not support DMA_ALIGNED_PADDED_OUTPUT=1")
     endif
-    ifeq ($(TESTWOLFCRYPT),1)
-        $(error "SMALL_COMM=1 does not support TESTWOLFCRYPT=1")
-    endif
     DEF += -DWOLFHSM_CFG_TEST_SMALL_COMM
 endif
 

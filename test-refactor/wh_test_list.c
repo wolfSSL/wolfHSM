@@ -34,6 +34,12 @@
  */
 
 #include "wh_test_list.h"
+#include "wh_test_common.h"
+
+#if defined(WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY) && \
+    WH_TEST_DMA_MODE_CNT < 2
+#error "WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY requires client DMA mode"
+#endif
 
 #ifndef ARRAY_SIZE
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))

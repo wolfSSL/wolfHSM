@@ -133,6 +133,12 @@ jobs:
       if: matrix.group == 'wolfcrypt'
       run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 TESTWOLFCRYPT_DMA=1 DMA=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
+    # Run the wolfCrypt test with a 1280-byte comm buffer, large payloads
+    # over DMA only
+    - name: Build and test refactor ASAN TESTWOLFCRYPT DMA small comm buffer
+      if: matrix.group == 'wolfcrypt'
+      run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 DMA=1 SMALL_COMM=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+
     # Build and test debug build with ASAN and NOCRYPTO
     - name: Build and test refactor ASAN DEBUG NOCRYPTO
       if: matrix.group == 'base'
