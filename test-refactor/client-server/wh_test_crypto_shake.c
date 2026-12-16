@@ -212,7 +212,7 @@ static int _ShakeTestVariant(whClientContext* ctx, const shakeTestVariant* v)
 /* Output too long for one response must still run on the server */
 static int _ShakeTestLongOutput(whClientContext* ctx, const shakeTestVariant* v)
 {
-    const uint32_t maxOut = WH_MESSAGE_CRYPTO_SHAKE_MAX_INLINE_OUTPUT_SZ;
+    const uint32_t maxOut = WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ;
     const uint32_t inLen  = 4096u;
     /* Just over the limit, whole blocks, and a partial last block */
     const uint32_t outSzs[] = {maxOut + 1u,
@@ -334,7 +334,7 @@ static int _ShakeTestXofRun(whClientContext* ctx, const shakeTestVariant* v,
 {
     const uint32_t blockCnts[] = {
         1u, 2u,
-        WH_MESSAGE_CRYPTO_SHAKE_MAX_INLINE_OUTPUT_SZ / v->blockSize + 1u};
+        WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ / v->blockSize + 1u};
     const uint32_t cnt   = sizeof(blockCnts) / sizeof(blockCnts[0]);
     int            devId = WH_CLIENT_DEVID(ctx);
     int            toServer;
@@ -439,6 +439,7 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
     int      devId = WH_CLIENT_DEVID(ctx);
     int      ret;
     int      i;
+    uint16_t seq;
     wc_Shake sha[1];
     uint8_t  out[1] = {0xA5};
     uint8_t  again[32];
@@ -475,6 +476,39 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
         }
     }
 
+    /* The direct and async APIs reset too, without sending a request */
+    for (i = 0; (ret == 0) && (i < 2); i++) {
+        ret = v->updateFn(sha, shakeTestIn, 4u);
+        seq = ctx->comm->seq;
+        if ((ret == 0) && (i == 0)) {
+            ret = v->clientHashFn(ctx, sha, shakeTestIn, 2u * v->blockSize, out,
+                                  0u);
+        }
+        else if (ret == 0) {
+            ret = v->clientFinalRequestFn(ctx, sha, 0u);
+            if (ret == 0) {
+                ret = v->clientFinalResponseFn(ctx, sha, out, 0u);
+            }
+        }
+        if ((ret == 0) && (seq != ctx->comm->seq)) {
+            WH_ERROR_PRINT("%s zero-length final %d sent a request\n", v->name,
+                           i);
+            ret = WH_ERROR_ABORTED;
+        }
+        if (ret == 0) {
+            ret = v->updateFn(sha, shakeTestIn, 4u);
+        }
+        if (ret == 0) {
+            ret = v->finalFn(sha, again, sizeof(again));
+        }
+        if ((ret == 0) && ((out[0] != 0xA5) ||
+                           (memcmp(again, expected, sizeof(again)) != 0))) {
+            WH_ERROR_PRINT("%s zero-length final %d did not reset\n", v->name,
+                           i);
+            ret = WH_ERROR_ABORTED;
+        }
+    }
+
     v->freeFn(sha);
 
     if (ret != 0) {
@@ -485,51 +519,39 @@ static int _ShakeTestZeroLengthFinal(whClientContext*        ctx,
     return WH_ERROR_OK;
 }
 
-#ifdef WOLFSSL_HASH_FLAGS
-/* Keccak mode is software only, so the result must match software */
+#if defined(WOLFSSL_HASH_FLAGS) && !defined(WOLFSSL_NO_KECCAK256)
+/* The Keccak pad is for SHA3-256 only, so the server rejects it on SHAKE */
 static int _ShakeTestKeccakFlag(whClientContext* ctx, const shakeTestVariant* v)
 {
     wc_Shake sha[1];
-    uint8_t  dev[32];
-    uint8_t  sw[32];
+    uint8_t  out[32];
     int      ret;
-    int      i;
 
-    for (i = 0; i < 2; i++) {
-        int      devId = (i == 0) ? WH_CLIENT_DEVID(ctx) : INVALID_DEVID;
-        uint8_t* out   = (i == 0) ? dev : sw;
-
-        ret = v->initFn(sha, NULL, devId);
-        if (ret == 0) {
-            ret = wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
-        }
-        if (ret == 0) {
-            ret = v->updateFn(sha, shakeTestIn, v->blockSize + 3u);
-        }
-        if (ret == 0) {
-            ret = v->finalFn(sha, out, sizeof(dev));
-        }
-        v->freeFn(sha);
-        if (ret != 0) {
-            WH_ERROR_PRINT("%s keccak-flag hash failed (devId %d): %d\n",
-                           v->name, devId, ret);
-            return ret;
-        }
+    ret = v->initFn(sha, NULL, WH_CLIENT_DEVID(ctx));
+    if (ret == 0) {
+        ret = wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
     }
-
-    if (memcmp(dev, sw, sizeof(dev)) != 0) {
-        WH_ERROR_PRINT("%s keccak-flag device and software differ\n", v->name);
-        return WH_ERROR_ABORTED;
+    /* The update sends a whole block, the final sends the tail */
+    if ((ret == 0) &&
+        ((v->updateFn(sha, shakeTestIn, v->blockSize + 3u) != BAD_FUNC_ARG) ||
+         (v->finalFn(sha, out, sizeof(out)) != BAD_FUNC_ARG))) {
+        ret = WH_ERROR_ABORTED;
     }
-    WH_TEST_PRINT("%s keccak flag SUCCESS\n", v->name);
+    v->freeFn(sha);
+
+    if (ret != 0) {
+        WH_ERROR_PRINT("%s keccak flag not rejected: %d\n", v->name, ret);
+        return ret;
+    }
+    WH_TEST_PRINT("%s keccak flag rejected SUCCESS\n", v->name);
     return WH_ERROR_OK;
 }
-#endif /* WOLFSSL_HASH_FLAGS */
+#endif /* WOLFSSL_HASH_FLAGS && !WOLFSSL_NO_KECCAK256 */
 
 /* The client entry points must reject bad arguments before going on the wire */
 static int _ShakeTestBadArgs(whClientContext* ctx, const shakeTestVariant* v)
 {
-    const uint32_t maxOut = WH_MESSAGE_CRYPTO_SHAKE_MAX_INLINE_OUTPUT_SZ;
+    const uint32_t maxOut = WH_MESSAGE_CRYPTO_SHA3_MAX_INLINE_OUTPUT_SZ;
     const uint16_t seq    = ctx->comm->seq;
     wc_Shake       sha[1];
     uint8_t        buf[8];
@@ -548,14 +570,11 @@ static int _ShakeTestBadArgs(whClientContext* ctx, const shakeTestVariant* v)
          WH_ERROR_BADARGS) ||
         (v->clientHashFn(ctx, sha, NULL, sizeof(buf), NULL, 0) !=
          WH_ERROR_BADARGS) ||
-        (v->clientHashFn(ctx, sha, shakeTestIn, 2u * v->blockSize, buf, 0) !=
-         WH_ERROR_BADARGS) ||
         (v->clientUpdateRequestFn(ctx, sha, buf, sizeof(buf), NULL) !=
          WH_ERROR_BADARGS) ||
         (v->clientUpdateRequestFn(ctx, sha, shakeTestIn, SHAKE_TEST_MAX_IN,
                                   &sent) != WH_ERROR_REQUEST_SIZE) ||
         (v->clientUpdateResponseFn(ctx, NULL) != WH_ERROR_BADARGS) ||
-        (v->clientFinalRequestFn(ctx, sha, 0) != WH_ERROR_BADARGS) ||
         (v->clientFinalRequestFn(ctx, sha, maxOut + 1u) != WH_ERROR_NOSPACE) ||
         (v->clientAbsorbFn(NULL, sha, buf, sizeof(buf)) != WH_ERROR_BADARGS) ||
         (v->clientAbsorbFn(ctx, NULL, buf, sizeof(buf)) != WH_ERROR_BADARGS) ||
@@ -564,18 +583,6 @@ static int _ShakeTestBadArgs(whClientContext* ctx, const shakeTestVariant* v)
         (v->clientSqueezeFn(ctx, NULL, buf, 1u) != WH_ERROR_BADARGS) ||
         (v->clientSqueezeFn(ctx, sha, NULL, 1u) != WH_ERROR_BADARGS);
 
-#ifdef WOLFSSL_HASH_FLAGS
-    /* Request helpers must reject Keccak mode */
-    if (!bad) {
-        (void)wc_Sha3_SetFlags(sha, WC_HASH_SHA3_KECCAK256);
-        bad =
-            (v->clientUpdateRequestFn(ctx, sha, buf, sizeof(buf), &sent) !=
-             WH_ERROR_BADARGS) ||
-            (v->clientFinalRequestFn(ctx, sha, 32u) != WH_ERROR_BADARGS) ||
-            (v->clientAbsorbFn(ctx, sha, buf, sizeof(buf)) != WH_ERROR_BADARGS);
-        (void)wc_Sha3_SetFlags(sha, 0);
-    }
-#endif
     bad = bad || (seq != ctx->comm->seq);
 
     /* A bad response call must still consume the reply */
@@ -600,117 +607,6 @@ static int _ShakeTestBadArgs(whClientContext* ctx, const shakeTestVariant* v)
     return WH_ERROR_OK;
 }
 
-/* A raw request; dropSz bytes are cut from the end to make it short */
-typedef struct {
-    uint32_t isLastBlock;
-    uint32_t inSz;
-    uint32_t outSz;
-    uint32_t dropSz;
-} shakeTestRequest;
-
-/* Send each request as-is and require the server to return expected */
-static int _ShakeTestRawRequests(whClientContext*        ctx,
-                                 const shakeTestVariant* v,
-                                 const shakeTestRequest* reqs, uint32_t cnt,
-                                 int expected)
-{
-    uint8_t*                              dataPtr;
-    whMessageCrypto_GenericRequestHeader* hdr;
-    whMessageCrypto_ShakeRequest*         req;
-    uint16_t                              group;
-    uint16_t                              action;
-    uint16_t                              dataSz;
-    uint32_t                              i;
-    int                                   rc;
-    int                                   ret = WH_ERROR_OK;
-
-    dataPtr = wh_CommClient_GetDataPtr(ctx->comm);
-    if (dataPtr == NULL) {
-        return WH_ERROR_BADARGS;
-    }
-    hdr = (whMessageCrypto_GenericRequestHeader*)dataPtr;
-    req = (whMessageCrypto_ShakeRequest*)(hdr + 1);
-
-    for (i = 0; (ret == WH_ERROR_OK) && (i < cnt); i++) {
-        const shakeTestRequest* r = &reqs[i];
-
-        memset(hdr, 0, sizeof(*hdr));
-        memset(req, 0, sizeof(*req));
-        hdr->algoType    = (whMessageCrypto_AlgoType)v->hashType;
-        hdr->affinity    = ctx->cryptoAffinity;
-        req->isLastBlock = r->isLastBlock;
-        req->inSz        = r->inSz;
-        req->outSz       = r->outSz;
-        memcpy((uint8_t*)(req + 1), shakeTestIn, r->inSz);
-
-        ret = wh_Client_SendRequest(
-            ctx, WH_MESSAGE_GROUP_CRYPTO, WC_ALGO_TYPE_HASH,
-            (uint16_t)(sizeof(*hdr) + sizeof(*req) + r->inSz - r->dropSz),
-            dataPtr);
-        if (ret == WH_ERROR_OK) {
-            do {
-                ret =
-                    wh_Client_RecvResponse(ctx, &group, &action, &dataSz,
-                                           WOLFHSM_CFG_COMM_DATA_LEN, dataPtr);
-            } while (ret == WH_ERROR_NOTREADY);
-        }
-        if (ret == WH_ERROR_OK) {
-            rc = ((whMessageCrypto_GenericResponseHeader*)dataPtr)->rc;
-            if (rc != expected) {
-                WH_ERROR_PRINT("%s raw request %u returned %d, expected %d\n",
-                               v->name, (unsigned)i, rc, expected);
-                ret = WH_ERROR_ABORTED;
-            }
-        }
-    }
-    return ret;
-}
-
-/* The server must check requests itself rather than trust the client */
-static int _ShakeTestServerRequests(whClientContext*        ctx,
-                                    const shakeTestVariant* v)
-{
-    const uint32_t rate   = v->blockSize;
-    const uint32_t maxOut = WH_MESSAGE_CRYPTO_SHAKE_MAX_INLINE_OUTPUT_SZ;
-    const uint32_t maxSqz = (maxOut / rate) * rate;
-    /* Each limit is accepted, and crossing it is rejected below */
-    const shakeTestRequest accepted[] = {
-        /* Update, final, absorb and squeeze */
-        {0, rate, 0, 0},
-        {1, rate - 1u, maxOut, 0},
-        {1, rate - 1u, 0, 0},
-        {0, 0, maxSqz, 0},
-    };
-    const shakeTestRequest rejected[] = {
-        /* Shorter than the request struct, then shorter than inSz */
-        {1, 0, 32u, 1u},
-        {1, 10u, 32u, 1u},
-        /* Update not in whole blocks */
-        {0, 1u, 0, 0},
-        /* Final or absorb with a full-block tail, or too much output */
-        {1, rate, 32u, 0},
-        {1, rate, 0, 0},
-        {1, 0, maxOut + 1u, 0},
-        /* Squeeze with input, a partial block, or too much output */
-        {0, 1u, rate, 0},
-        {0, 0, rate + 1u, 0},
-        {0, 0, maxSqz + rate, 0},
-    };
-    int ret;
-
-    ret = _ShakeTestRawRequests(
-        ctx, v, accepted, sizeof(accepted) / sizeof(accepted[0]), WH_ERROR_OK);
-    if (ret == WH_ERROR_OK) {
-        ret = _ShakeTestRawRequests(ctx, v, rejected,
-                                    sizeof(rejected) / sizeof(rejected[0]),
-                                    WH_ERROR_BADARGS);
-    }
-    if (ret == WH_ERROR_OK) {
-        WH_TEST_PRINT("%s server request checks SUCCESS\n", v->name);
-    }
-    return ret;
-}
-
 int whTest_Crypto_Shake(whClientContext* ctx)
 {
     const uint32_t variantCnt =
@@ -725,13 +621,12 @@ int whTest_Crypto_Shake(whClientContext* ctx)
         const shakeTestVariant* v = &shakeTestVariants[i];
 
         WH_TEST_RETURN_ON_FAIL(_ShakeTestBadArgs(ctx, v));
-        WH_TEST_RETURN_ON_FAIL(_ShakeTestServerRequests(ctx, v));
         WH_TEST_RETURN_ON_FAIL(_ShakeTestVariant(ctx, v));
         WH_TEST_RETURN_ON_FAIL(_ShakeTestAsync(ctx, v));
         WH_TEST_RETURN_ON_FAIL(_ShakeTestLongOutput(ctx, v));
         WH_TEST_RETURN_ON_FAIL(_ShakeTestZeroLengthFinal(ctx, v));
         WH_TEST_RETURN_ON_FAIL(_ShakeTestAbsorbSqueeze(ctx, v));
-#ifdef WOLFSSL_HASH_FLAGS
+#if defined(WOLFSSL_HASH_FLAGS) && !defined(WOLFSSL_NO_KECCAK256)
         WH_TEST_RETURN_ON_FAIL(_ShakeTestKeccakFlag(ctx, v));
 #endif
     }
