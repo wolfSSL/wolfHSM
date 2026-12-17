@@ -85,7 +85,7 @@ jobs:
 
     # Build and test with NVM flash CRC16 integrity checking enabled
     - name: Build and test refactor NVM flash CRC ASAN
-      run: cd test-refactor/posix && make clean && make -j NVM_FLASH_CRC=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j NVM_FLASH_CRC=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test with 16-byte flash programming units
     - name: Build and test refactor 16-byte NVM flash units
@@ -123,10 +123,10 @@ jobs:
       run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test ASAN build, with wolfCrypt tests enabled and using the DMA devId.
-    # LMS/XMSS verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
+    # LMS/XMSS/SLH-DSA verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
     - name: Build and test refactor ASAN TESTWOLFCRYPT TESTWOLFCRYPT_DMA
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 TESTWOLFCRYPT_DMA=1 DMA=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 TESTWOLFCRYPT_DMA=1 DMA=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test debug build with ASAN and NOCRYPTO
     - name: Build and test refactor ASAN DEBUG NOCRYPTO
@@ -134,57 +134,59 @@ jobs:
       run: cd test-refactor/posix && make clean && make -j DEBUG=1 ASAN=1 NOCRYPTO=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test debug build with ASAN and DMA
-    # LMS/XMSS verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
+    # LMS/XMSS/SLH-DSA verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
     - name: Build and test refactor ASAN DEBUG DMA
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j DEBUG=1 ASAN=1 DMA=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j DEBUG=1 ASAN=1 DMA=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test with SHE and ASAN
     - name: Build and test refactor ASAN SHE
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j SHE=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j SHE=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test with per-client crypto affinity enabled (runs the crypto
     # affinity unit test, gated behind WOLFHSM_CFG_CRYPTO_AFFINITY)
     - name: Build and test refactor CRYPTO_AFFINITY ASAN
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j CRYPTO_AFFINITY=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j CRYPTO_AFFINITY=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test crypto affinity alongside DMA (exercises HW-devId path)
-    # LMS/XMSS verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
+    # LMS/XMSS/SLH-DSA verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
     - name: Build and test refactor CRYPTO_AFFINITY DMA ASAN
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j CRYPTO_AFFINITY=1 DMA=1 ASAN=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j CRYPTO_AFFINITY=1 DMA=1 ASAN=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test with clients loading port keys (runs the port key crypto
     # test, gated behind WOLFHSM_CFG_PORTKEY_LOAD)
     - name: Build and test refactor PORTKEY_LOAD ASAN
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j PORTKEY_LOAD=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j PORTKEY_LOAD=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test port keys alongside DMA (exercises the DMA handlers)
-    # LMS/XMSS verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
+    # LMS/XMSS/SLH-DSA verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
     - name: Build and test refactor PORTKEY_LOAD DMA ASAN
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j PORTKEY_LOAD=1 DMA=1 ASAN=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j PORTKEY_LOAD=1 DMA=1 ASAN=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test with global SHE keys (all SHE slots shared across clients)
     - name: Build and test refactor ASAN SHE_GLOBAL
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j SHE_GLOBAL=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j SHE_GLOBAL=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test global SHE keys without the test-only key management APIs
     - name: Build and test refactor ASAN SHE_GLOBAL SHE_NO_TEST_KEYS
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j SHE_GLOBAL=1 SHE_NO_TEST_KEYS=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j SHE_GLOBAL=1 SHE_NO_TEST_KEYS=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
+    # LMS/XMSS/SLH-DSA verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
     - name: Build and test refactor ASAN NOGLOBALKEYS DMA
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j NOGLOBALKEYS=1 DMA=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j NOGLOBALKEYS=1 DMA=1 ASAN=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
+    # Full LMS/XMSS: only legacy-NVM run of the stateful key import guard
     - name: Build and test refactor ASAN LEGACYNVM DMA
       if: matrix.group == 'wolfcrypt'
-      run: cd test-refactor/posix && make clean && make -j LEGACYNVM=1 DMA=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+      run: cd test-refactor/posix && make clean && make -j LEGACYNVM=1 DMA=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test with DEBUG=1
     - name: Build and test refactor with DEBUG
