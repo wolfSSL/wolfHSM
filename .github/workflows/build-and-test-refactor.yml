@@ -83,6 +83,11 @@ jobs:
       if: matrix.group == 'pq-dma'
       run: cd test-refactor/posix && make clean && make -j THREADSAFE=1 DMA=1 DMA_ALIGNED_PADDED_OUTPUT=1 DMA_ALIGN_CHECK=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
 
+    # Build and test DMA with a 1280-byte comm buffer, large payloads over DMA only
+    - name: Build and test refactor DMA small comm buffer ASAN
+      if: matrix.group == 'pq-dma'
+      run: cd test-refactor/posix && make clean && make -j DMA=1 SMALL_COMM=1 ASAN=1 WOLFSSL_DIR=../../wolfssl && make run
+
     # Build and test with NVM flash CRC16 integrity checking enabled
     - name: Build and test refactor NVM flash CRC ASAN
       run: cd test-refactor/posix && make clean && make -j NVM_FLASH_CRC=1 ASAN=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
@@ -127,6 +132,12 @@ jobs:
     - name: Build and test refactor ASAN TESTWOLFCRYPT TESTWOLFCRYPT_DMA
       if: matrix.group == 'wolfcrypt'
       run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 TESTWOLFCRYPT_DMA=1 DMA=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+
+    # Run the wolfCrypt test with a 1280-byte comm buffer, large payloads
+    # over DMA only
+    - name: Build and test refactor ASAN TESTWOLFCRYPT DMA small comm buffer
+      if: matrix.group == 'wolfcrypt'
+      run: cd test-refactor/posix && make clean && make -j ASAN=1 TESTWOLFCRYPT=1 DMA=1 SMALL_COMM=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
     # Build and test debug build with ASAN and NOCRYPTO
     - name: Build and test refactor ASAN DEBUG NOCRYPTO

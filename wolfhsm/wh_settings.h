@@ -74,13 +74,13 @@
  *      Default: Not defined
  *
  *  WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE - The maximum size (in bytes) of a key that
- *  can be wrapped. Together with the request header it must fit within
+ *  can be wrapped. The wrapped key and its message header must fit within
  *  WOLFHSM_CFG_COMM_DATA_LEN, which is checked at compile time
  *      Default: 2000, or what WOLFHSM_CFG_COMM_DATA_LEN leaves when smaller
  *
  *  WOLFHSM_CFG_KEYWRAP_MAX_DATA_SIZE - The maximum size (in bytes) of a data
- *  payload that can be wrapped, bounded by WOLFHSM_CFG_COMM_DATA_LEN the same
- *  way as WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE
+ *  payload that can be wrapped. The wrapped data and its message header must
+ *  fit within WOLFHSM_CFG_COMM_DATA_LEN, which is checked at compile time
  *      Default: 2000, or what WOLFHSM_CFG_COMM_DATA_LEN leaves when smaller
  *
  *  WOLFHSM_CFG_PORTKEY - If defined, clients can use port keys
@@ -374,20 +374,26 @@
 #endif
 
 /* Maximum keywrap key and data sizes, defaulted to fit the comm data buffer
- * after the largest request header (asserted in the message header) */
+ * with their message overhead (asserted in the message header) */
 #if defined(WOLFHSM_CFG_KEYWRAP)
 
-/* Widest header is 38 bytes, rounded up to the next 8-byte boundary */
+/* Covers the key wrap request with metadata (38 bytes) and the data wrap
+ * response with the AES-GCM IV and tag (40 bytes) */
 #define WH_KEYWRAP_MAX_REQ_OVERHEAD 40
+
+/* A wrapped key adds the AES-GCM IV and tag and its metadata to the header */
+#define WH_KEYWRAP_MAX_KEY_OVERHEAD 68
 
 #if WOLFHSM_CFG_COMM_DATA_LEN <= WH_KEYWRAP_MAX_REQ_OVERHEAD
 #error "WOLFHSM_CFG_COMM_DATA_LEN is too small to carry a keywrap request"
 #endif
 
 #ifndef WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE
-#if (WOLFHSM_CFG_COMM_DATA_LEN - WH_KEYWRAP_MAX_REQ_OVERHEAD) < 2000
+#if WOLFHSM_CFG_COMM_DATA_LEN <= WH_KEYWRAP_MAX_KEY_OVERHEAD
+#error "WOLFHSM_CFG_COMM_DATA_LEN is too small for a wrapped key"
+#elif (WOLFHSM_CFG_COMM_DATA_LEN - WH_KEYWRAP_MAX_KEY_OVERHEAD) < 2000
 #define WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE \
-    (WOLFHSM_CFG_COMM_DATA_LEN - WH_KEYWRAP_MAX_REQ_OVERHEAD)
+    (WOLFHSM_CFG_COMM_DATA_LEN - WH_KEYWRAP_MAX_KEY_OVERHEAD)
 #else
 #define WOLFHSM_CFG_KEYWRAP_MAX_KEY_SIZE 2000
 #endif
