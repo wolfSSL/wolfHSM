@@ -2173,7 +2173,8 @@ int wh_Client_AesGcmDmaResponse(whClientContext* ctx, Aes* aes,
  * @param[in] type The type of CMAC operation.
  * @param[in] key Pointer to the key buffer, or NULL if using a key stored in
  * HSM.
- * @param[in] keyLen Length of the key in bytes.
+ * @param[in] keyLen Length of the key in bytes: 0 for no inline key, otherwise
+ * AES_128_KEY_SIZE, AES_192_KEY_SIZE or AES_256_KEY_SIZE.
  * @param[in] in Pointer to the input data buffer, or NULL for finalization.
  * @param[in] inLen Length of the input data in bytes. Must be 0 if in is NULL.
  * @param[out] outMac Pointer to the output buffer for the CMAC tag.
@@ -2205,7 +2206,7 @@ int wh_Client_Cmac(whClientContext* ctx, Cmac* cmac, CmacType type,
  *                      success).
  * @param[in] type      CMAC type (e.g., WC_CMAC_AES).
  * @param[in] key       Inline key bytes, or NULL if using a cached/HSM key.
- * @param[in] keyLen    Key length in bytes (0 if using a cached/HSM key).
+ * @param[in] keyLen    Key length in bytes, as in wh_Client_Cmac.
  * @param[in] in        Input data. Must not be NULL.
  * @param[in] inLen     Input length. Must be > 0 and must not exceed
  *                      WH_MESSAGE_CRYPTO_CMAC_MAX_INLINE_GENERATE_SZ.
@@ -2257,9 +2258,7 @@ int wh_Client_CmacGenerateResponse(whClientContext* ctx, Cmac* cmac,
  *                         cmac->buffer.
  * @param[in] type         CMAC type (written to cmac->type on success).
  * @param[in] key          Optional inline key bytes (NULL for cached/HSM key).
- * @param[in] keyLen       Key length in bytes: 0 for cached/HSM key,
- *                         otherwise AES_128_KEY_SIZE, AES_192_KEY_SIZE or
- *                         AES_256_KEY_SIZE.
+ * @param[in] keyLen       Key length in bytes, as in wh_Client_Cmac.
  * @param[in] in           Input data (may be NULL only if inLen == 0).
  * @param[in] inLen        Input length. Must fit in the comm buffer alongside
  *                         the request header and key bytes. Any length up to
@@ -2269,9 +2268,9 @@ int wh_Client_CmacGenerateResponse(whClientContext* ctx, Cmac* cmac,
  *                         matching Response call is required; false when the
  *                         input fits in the partial block buffer and was
  *                         absorbed locally (including key-only calls).
- * @return WH_ERROR_OK on success, WH_ERROR_BADARGS on invalid arguments or
- *         an invalid AES key length on a local absorb, WH_ERROR_REQUEST_SIZE
- *         when inLen exceeds the per-call capacity.
+ * @return WH_ERROR_OK on success, WH_ERROR_BADARGS on invalid arguments,
+ *         WH_ERROR_REQUEST_SIZE when inLen exceeds the per-call capacity, or
+ *         a negative error from the transport.
  */
 int wh_Client_CmacUpdateRequest(whClientContext* ctx, Cmac* cmac, CmacType type,
                                 const uint8_t* key, uint32_t keyLen,
@@ -2362,7 +2361,7 @@ int wh_Client_CmacGetKeyId(Cmac* key, whNvmId* outId);
  * @param[in,out] cmac Pointer to the CMAC structure to be used.
  * @param[in] type The type of CMAC operation (e.g., WC_CMAC_AES).
  * @param[in] key Pointer to the key data. NULL if using a stored key.
- * @param[in] keyLen Length of the key in bytes.
+ * @param[in] keyLen Length of the key in bytes, as in wh_Client_Cmac.
  * @param[in] in Pointer to the input data. NULL if not performing an update.
  * @param[in] inLen Length of the input data in bytes. Must be 0 if in is NULL.
  * @param[out] outMac Pointer to store the CMAC result. NULL if not finalizing.
@@ -2388,7 +2387,8 @@ int wh_Client_CmacDma(whClientContext* ctx, Cmac* cmac, CmacType type,
  * valid until the Response completes. Any existing streaming state in the
  * cmac struct is silently reset — this is a oneshot, equivalent to
  * wc_AesCmacGenerate_ex. Key bytes, when given, are used even if a key id is
- * bound to the cmac; on success they replace that binding in the cmac.
+ * bound to the cmac; on success they replace that binding in the cmac. keyLen
+ * is as in wh_Client_Cmac.
  */
 int wh_Client_CmacGenerateDmaRequest(whClientContext* ctx, Cmac* cmac,
                                      CmacType type, const uint8_t* key,

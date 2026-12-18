@@ -5616,18 +5616,6 @@ static void _CmacResolveOneshotKey(Cmac* cmac, const uint8_t** inout_key,
     }
 }
 
-/* Reject keys that would overflow cmac->aes.devKey (32 bytes) when cached
- * client-side, matching the server's own keySz > AES_256_KEY_SIZE check.
- * Must be called after key resolution and before any state mutation or
- * transport send. */
-static int _CmacValidateInlineKeyLen(uint32_t keyLen)
-{
-    if (keyLen > AES_256_KEY_SIZE) {
-        return WH_ERROR_BADARGS;
-    }
-    return WH_ERROR_OK;
-}
-
 /* Enforce wolfCrypt's CMAC tag length contract locally to fail fast on a
  * transaction that would return an error from server */
 static int _CmacValidateTagLen(uint32_t outMacLen)
@@ -5699,7 +5687,7 @@ int wh_Client_CmacGenerateRequest(whClientContext* ctx, Cmac* cmac,
 
     _CmacResolveOneshotKey(cmac, &key, &keyLen, &key_id);
 
-    ret = _CmacValidateInlineKeyLen(keyLen);
+    ret = _CmacValidateLocalKeyLen(keyLen);
     if (ret != WH_ERROR_OK) {
         return ret;
     }
@@ -5818,7 +5806,7 @@ int wh_Client_CmacUpdateRequest(whClientContext* ctx, Cmac* cmac, CmacType type,
 
     _CmacResolveClientKey(cmac, &key, &keyLen, &key_id);
 
-    ret = _CmacValidateInlineKeyLen(keyLen);
+    ret = _CmacValidateLocalKeyLen(keyLen);
     if (ret != WH_ERROR_OK) {
         return ret;
     }
@@ -5829,16 +5817,13 @@ int wh_Client_CmacUpdateRequest(whClientContext* ctx, Cmac* cmac, CmacType type,
 
     /* Buffer up to a full block; send once more data shows it is not final */
     if (inLen <= AES_BLOCK_SIZE - cmac->bufferSz) {
-        ret = _CmacValidateLocalKeyLen(keyLen);
-        if (ret == WH_ERROR_OK) {
-            if (inLen > 0) {
-                memcpy(cmac->buffer + cmac->bufferSz, in, inLen);
-                cmac->bufferSz += inLen;
-            }
-            cmac->type = type;
-            _CmacStashClientKey(cmac, key, keyLen, key_id);
+        if (inLen > 0) {
+            memcpy(cmac->buffer + cmac->bufferSz, in, inLen);
+            cmac->bufferSz += inLen;
         }
-        return ret;
+        cmac->type = type;
+        _CmacStashClientKey(cmac, key, keyLen, key_id);
+        return WH_ERROR_OK;
     }
 
     dataPtr = (uint8_t*)wh_CommClient_GetDataPtr(ctx->comm);
@@ -5944,7 +5929,7 @@ int wh_Client_CmacFinalRequest(whClientContext* ctx, Cmac* cmac)
 
     _CmacResolveClientKey(cmac, &key, &keyLen, &key_id);
 
-    ret = _CmacValidateInlineKeyLen(keyLen);
+    ret = _CmacValidateLocalKeyLen(keyLen);
     if (ret != WH_ERROR_OK) {
         return ret;
     }
@@ -6188,7 +6173,7 @@ int wh_Client_CmacGenerateDmaRequest(whClientContext* ctx, Cmac* cmac,
 
     _CmacResolveOneshotKey(cmac, &key, &keyLen, &key_id);
 
-    ret = _CmacValidateInlineKeyLen(keyLen);
+    ret = _CmacValidateLocalKeyLen(keyLen);
     if (ret != WH_ERROR_OK) {
         return ret;
     }
@@ -6323,7 +6308,7 @@ int wh_Client_CmacDmaUpdateRequest(whClientContext* ctx, Cmac* cmac,
 
     _CmacResolveClientKey(cmac, &key, &keyLen, &key_id);
 
-    ret = _CmacValidateInlineKeyLen(keyLen);
+    ret = _CmacValidateLocalKeyLen(keyLen);
     if (ret != WH_ERROR_OK) {
         return ret;
     }
@@ -6334,16 +6319,13 @@ int wh_Client_CmacDmaUpdateRequest(whClientContext* ctx, Cmac* cmac,
 
     /* Buffer up to a full block; send once more data shows it is not final */
     if (inLen <= AES_BLOCK_SIZE - cmac->bufferSz) {
-        ret = _CmacValidateLocalKeyLen(keyLen);
-        if (ret == WH_ERROR_OK) {
-            if (inLen > 0) {
-                memcpy(cmac->buffer + cmac->bufferSz, in, inLen);
-                cmac->bufferSz += inLen;
-            }
-            cmac->type = type;
-            _CmacStashClientKey(cmac, key, keyLen, key_id);
+        if (inLen > 0) {
+            memcpy(cmac->buffer + cmac->bufferSz, in, inLen);
+            cmac->bufferSz += inLen;
         }
-        return ret;
+        cmac->type = type;
+        _CmacStashClientKey(cmac, key, keyLen, key_id);
+        return WH_ERROR_OK;
     }
 
     /* Fail-fast on occupied transport before acquiring any DMA mapping. */
@@ -6474,7 +6456,7 @@ int wh_Client_CmacDmaFinalRequest(whClientContext* ctx, Cmac* cmac)
 
     _CmacResolveClientKey(cmac, &key, &keyLen, &key_id);
 
-    ret = _CmacValidateInlineKeyLen(keyLen);
+    ret = _CmacValidateLocalKeyLen(keyLen);
     if (ret != WH_ERROR_OK) {
         return ret;
     }

@@ -370,6 +370,9 @@ int wh_Server_ImgMgrVerifyMethodAesCmac(whServerImgMgrContext*   context,
         return WH_ERROR_BADARGS;
     }
 
+    /* wolfCrypt hands cmac to the crypto callback before initializing it */
+    memset(&cmac, 0, sizeof(cmac));
+
 #ifdef WOLFHSM_CFG_DMA
     /* For DMA case, we need to access the client memory through server pointer
      */
@@ -403,6 +406,8 @@ int wh_Server_ImgMgrVerifyMethodAesCmac(whServerImgMgrContext*   context,
                               (word32)img->size, key, (word32)keySz, NULL,
                               context->server->devId);
 #endif
+    /* A crypto callback answering the verify skips the wipe in wolfCrypt */
+    wc_ForceZero(&cmac, sizeof(cmac));
     if (ret != 0) {
         return ret;
     }

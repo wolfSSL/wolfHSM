@@ -42,8 +42,10 @@
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_common.h"
+#include "wolfhsm/wh_comm.h"
 #include "wolfhsm/wh_client.h"
 #include "wolfhsm/wh_client_crypto.h"
+#include "wolfhsm/wh_message.h"
 #include "wolfhsm/wh_message_crypto.h"
 
 #include "wh_test_common.h"
@@ -830,6 +832,154 @@ static int _whTest_CryptoCmacVerifyOnly(whClientContext* ctx, int devId)
     return ret;
 }
 
+/* Send a one-shot request with a 15-byte inline key and return the server rc */
+static int _whTest_CryptoCmacRawBadKeyLen(whClientContext* ctx, int* outRc)
+{
+    int      ret;
+    uint8_t* data = (uint8_t*)wh_CommClient_GetDataPtr(ctx->comm);
+    whMessageCrypto_GenericRequestHeader* hdr =
+        (whMessageCrypto_GenericRequestHeader*)data;
+    whMessageCrypto_CmacAesRequest* req =
+        (whMessageCrypto_CmacAesRequest*)(hdr + 1);
+    uint16_t reqSz = (uint16_t)(sizeof(*hdr) + sizeof(*req) + AES_BLOCK_SIZE +
+                                AES_128_KEY_SIZE - 1);
+    uint16_t respGroup = 0;
+    uint16_t action    = 0;
+    uint16_t size      = 0;
+
+    memset(data, 0, reqSz);
+    hdr->algoType = WC_ALGO_TYPE_CMAC;
+    hdr->affinity = ctx->cryptoAffinity;
+    req->outSz    = AES_BLOCK_SIZE;
+    req->inSz     = AES_BLOCK_SIZE;
+    req->keySz    = AES_128_KEY_SIZE - 1;
+    req->keyId    = WH_KEYID_ERASED;
+
+    ret = wh_Client_SendRequest(ctx, WH_MESSAGE_GROUP_CRYPTO, WC_ALGO_TYPE_CMAC,
+                                reqSz, data);
+    if (ret == 0) {
+        do {
+            ret = wh_Client_RecvResponse(ctx, &respGroup, &action, &size,
+                                         WOLFHSM_CFG_COMM_DATA_LEN, data);
+        } while (ret == WH_ERROR_NOTREADY);
+    }
+    if (ret == 0) {
+        if (size < sizeof(whMessageCrypto_GenericResponseHeader)) {
+            ret = WH_ERROR_ABORTED;
+        }
+        else {
+            *outRc = ((whMessageCrypto_GenericResponseHeader*)data)->rc;
+        }
+    }
+    return ret;
+}
+
+/* A 15-byte inline key gets BADARGS from the client one-shot, keyed final and
+ * streaming calls with a partly fed cmac unchanged, and from the server */
+static int _whTest_CryptoCmacBadKeyLen(whClientContext* ctx, int devId)
+{
+    int        ret;
+    int        rc = 0;
+    Cmac       cmac[1];
+    Cmac       saved[1];
+    bool       sent;
+    uint8_t    tag[AES_BLOCK_SIZE];
+    uint32_t   outSz                   = sizeof(tag);
+    const byte key[AES_128_KEY_SIZE]   = {0};
+    const byte msg[2 * AES_BLOCK_SIZE] = {0};
+
+    ret = wc_InitCmac_ex(cmac, NULL, 0, WC_CMAC_AES, NULL, NULL, devId);
+    if (ret == 0) {
+        ret = wh_Client_CmacUpdateRequest(ctx, cmac, WC_CMAC_AES, NULL, 0, msg,
+                                          1, &sent);
+    }
+    if (ret == 0) {
+        memcpy(saved, cmac, sizeof(saved));
+        ret = wh_Client_Cmac(ctx, cmac, WC_CMAC_AES, key, sizeof(key) - 1, msg,
+                             AES_BLOCK_SIZE, tag, &outSz);
+        if (ret != WH_ERROR_BADARGS ||
+            memcmp(saved, cmac, sizeof(saved)) != 0) {
+            WH_ERROR_PRINT("CMAC: 15-byte key returned %d or changed cmac\n",
+                           ret);
+            return -1;
+        }
+        ret = 0;
+    }
+    if (ret == 0) {
+        ret = wh_Client_Cmac(ctx, cmac, WC_CMAC_AES, key, sizeof(key) - 1, NULL,
+                             0, tag, &outSz);
+        if (ret != WH_ERROR_BADARGS ||
+            memcmp(saved, cmac, sizeof(saved)) != 0) {
+            WH_ERROR_PRINT("CMAC final: 15-byte key returned %d or changed "
+                           "cmac\n",
+                           ret);
+            return -1;
+        }
+        ret = 0;
+    }
+    if (ret == 0) {
+        ret = wh_Client_Cmac(ctx, cmac, WC_CMAC_AES, key, sizeof(key) - 1, msg,
+                             sizeof(msg), NULL, NULL);
+        if (ret != WH_ERROR_BADARGS ||
+            memcmp(saved, cmac, sizeof(saved)) != 0) {
+            WH_ERROR_PRINT("CMAC update: 15-byte key returned %d or changed "
+                           "cmac\n",
+                           ret);
+            return -1;
+        }
+        ret = 0;
+    }
+#ifdef WOLFHSM_CFG_DMA
+    if (ret == 0) {
+        outSz = sizeof(tag);
+        ret   = wh_Client_CmacDma(ctx, cmac, WC_CMAC_AES, key, sizeof(key) - 1,
+                                  msg, AES_BLOCK_SIZE, tag, &outSz);
+        if (ret != WH_ERROR_BADARGS ||
+            memcmp(saved, cmac, sizeof(saved)) != 0) {
+            WH_ERROR_PRINT(
+                "CMAC DMA: 15-byte key returned %d or changed cmac\n", ret);
+            return -1;
+        }
+        ret = 0;
+    }
+    if (ret == 0) {
+        ret = wh_Client_CmacDma(ctx, cmac, WC_CMAC_AES, key, sizeof(key) - 1,
+                                NULL, 0, tag, &outSz);
+        if (ret != WH_ERROR_BADARGS ||
+            memcmp(saved, cmac, sizeof(saved)) != 0) {
+            WH_ERROR_PRINT("CMAC DMA final: 15-byte key returned %d or "
+                           "changed cmac\n",
+                           ret);
+            return -1;
+        }
+        ret = 0;
+    }
+    if (ret == 0) {
+        ret = wh_Client_CmacDma(ctx, cmac, WC_CMAC_AES, key, sizeof(key) - 1,
+                                msg, sizeof(msg), NULL, NULL);
+        if (ret != WH_ERROR_BADARGS ||
+            memcmp(saved, cmac, sizeof(saved)) != 0) {
+            WH_ERROR_PRINT("CMAC DMA update: 15-byte key returned %d or "
+                           "changed cmac\n",
+                           ret);
+            return -1;
+        }
+        ret = 0;
+    }
+#endif
+    if (ret == 0) {
+        ret = _whTest_CryptoCmacRawBadKeyLen(ctx, &rc);
+        if (ret == 0 && rc != WH_ERROR_BADARGS) {
+            WH_ERROR_PRINT("CMAC: server took a 15-byte key, rc %d\n", rc);
+            ret = -1;
+        }
+    }
+    if (ret != 0) {
+        WH_ERROR_PRINT("CMAC: bad key length test failed %d\n", ret);
+    }
+    return ret;
+}
+
 int whTest_Crypto_Cmac(whClientContext* ctx)
 {
     int i;
@@ -854,6 +1004,9 @@ int whTest_Crypto_Cmac(whClientContext* ctx)
 #endif
     }
     (void)wh_Client_SetDmaMode(ctx, 0);
+    /* Calls the normal and DMA client APIs directly, so once is enough */
+    WH_TEST_RETURN_ON_FAIL(
+        _whTest_CryptoCmacBadKeyLen(ctx, WH_CLIENT_DEVID(ctx)));
     return 0;
 }
 #endif /* WOLFSSL_CMAC && !NO_AES && WOLFSSL_AES_DIRECT */
