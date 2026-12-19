@@ -147,6 +147,20 @@
 /* Enables wc_Sha3_SetFlags so the Keccak-256 tests are compiled and run. */
 #define WOLFSSL_HASH_FLAGS
 
+/* SM2/SM3/SM4 Options, set by SM=1. Needs wolfsm installed into wolfSSL. */
+#ifdef WOLFHSM_CFG_TEST_SM
+#define WOLFSSL_SM2
+#define WOLFSSL_SM3
+/* sm2.c decodes the curve parameters from hex */
+#define WOLFSSL_BASE16
+#define WOLFSSL_SM4
+#define WOLFSSL_SM4_ECB
+#define WOLFSSL_SM4_CBC
+#define WOLFSSL_SM4_CTR
+#define WOLFSSL_SM4_GCM
+#define WOLFSSL_SM4_CCM
+#endif /* WOLFHSM_CFG_TEST_SM */
+
 #ifndef WOLFHSM_CFG_TEST_NO_SHAKE128
 #define WOLFSSL_SHAKE128
 #endif

@@ -46,6 +46,7 @@ WH_TEST_DECL(whTest_ClientIdBinding);
 WH_TEST_DECL(whTest_Comm);
 WH_TEST_DECL(whTest_CryptoAffinity);
 WH_TEST_DECL(whTest_CryptoAesGcmDmaAad);
+WH_TEST_DECL(whTest_CryptoSm4DmaLength);
 WH_TEST_DECL(whTest_CustomCb);
 WH_TEST_DECL(whTest_Dma);
 WH_TEST_DECL(whTest_DmaNonCoherent);
@@ -87,6 +88,8 @@ WH_TEST_DECL(whTest_Crypto_MlKem);
 WH_TEST_DECL(whTest_Crypto_Rng);
 WH_TEST_DECL(whTest_Crypto_Rsa);
 WH_TEST_DECL(whTest_Crypto_Sha);
+WH_TEST_DECL(whTest_Crypto_Sm2);
+WH_TEST_DECL(whTest_Crypto_Sm4);
 WH_TEST_DECL(whTest_Crypto_Sha3);
 WH_TEST_DECL(whTest_Crypto_Shake);
 WH_TEST_DECL(whTest_Crypto_SlhDsa);
@@ -168,6 +171,7 @@ const whTestCase whTestsServer[] = {
     {"whTest_SheTestKeyMgmtRejected",      whTest_SheTestKeyMgmtRejected     },
     {"whTest_ShePrngSeedPersistence",      whTest_ShePrngSeedPersistence     },
     {"whTest_SheSaveReclaim",              whTest_SheSaveReclaim             },
+    {"whTest_CryptoSm4DmaLength",          whTest_CryptoSm4DmaLength         },
 };
 const size_t whTestsServerCount = ARRAY_SIZE(whTestsServer);
 
@@ -191,6 +195,8 @@ const whTestCase whTestsClient[] = {
     {"whTest_Crypto_Rng",                  whTest_Crypto_Rng                 },
     {"whTest_Crypto_Rsa",                  whTest_Crypto_Rsa                 },
     {"whTest_Crypto_Sha",                  whTest_Crypto_Sha                 },
+    {"whTest_Crypto_Sm2",                  whTest_Crypto_Sm2                 },
+    {"whTest_Crypto_Sm4",                  whTest_Crypto_Sm4                 },
     {"whTest_Crypto_Sha3",                 whTest_Crypto_Sha3                },
     {"whTest_Crypto_Shake",                whTest_Crypto_Shake               },
     {"whTest_Crypto_SlhDsa",               whTest_Crypto_SlhDsa              },
