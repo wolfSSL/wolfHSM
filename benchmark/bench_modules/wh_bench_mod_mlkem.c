@@ -28,6 +28,8 @@
 
 #if defined(WOLFSSL_HAVE_MLKEM)
 
+#if defined(WOLFHSM_CFG_DMA) || \
+    !defined(WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY)
 static int _benchMlKemKeyGen(whClientContext* client, whBenchOpContext* ctx,
                              int id, int securityLevel, int useDma)
 {
@@ -287,7 +289,20 @@ static int _benchMlKemDecaps(whClientContext* client, whBenchOpContext* ctx,
 
     return _benchMlKemEvictKey(client, keyId, ret);
 }
+#endif /* WOLFHSM_CFG_DMA || !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
+#define WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(_Name)                       \
+    int _Name(whClientContext* client, whBenchOpContext* ctx, int id, \
+              void* params)                                           \
+    {                                                                 \
+        (void)client;                                                 \
+        (void)ctx;                                                    \
+        (void)id;                                                     \
+        (void)params;                                                 \
+        return WH_ERROR_NOTIMPL;                                      \
+    }
+
+#if !defined(WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY)
 #define WH_DEFINE_MLKEM_BENCH_NON_DMA_FNS(_Suffix, _Level)                    \
     int wh_Bench_Mod_MlKem##_Suffix##KeyGen(                                  \
         whClientContext* client, whBenchOpContext* ctx, int id, void* params) \
@@ -309,6 +324,12 @@ static int _benchMlKemDecaps(whClientContext* client, whBenchOpContext* ctx,
         (void)params;                                                         \
         return _benchMlKemDecaps(client, ctx, id, _Level, 0);                 \
     }
+#else
+#define WH_DEFINE_MLKEM_BENCH_NON_DMA_FNS(_Suffix, _Level)                \
+    WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(wh_Bench_Mod_MlKem##_Suffix##KeyGen) \
+    WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(wh_Bench_Mod_MlKem##_Suffix##Encaps) \
+    WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(wh_Bench_Mod_MlKem##_Suffix##Decaps)
+#endif /* !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
 #ifdef WOLFHSM_CFG_DMA
 #define WH_DEFINE_MLKEM_BENCH_DMA_FNS(_Suffix, _Level)                        \
@@ -333,42 +354,10 @@ static int _benchMlKemDecaps(whClientContext* client, whBenchOpContext* ctx,
         return _benchMlKemDecaps(client, ctx, id, _Level, 1);                 \
     }
 #else
-#define WH_DEFINE_MLKEM_BENCH_DMA_FNS(_Suffix, _Level)                            \
-int wh_Bench_Mod_MlKem##_Suffix##KeyGenDma(whClientContext* client,               \
-                                           whBenchOpContext* ctx, int id,         \
-                                           void* params)                           \
-{                                                                                  \
-    (void)client;                                                                  \
-    (void)ctx;                                                                     \
-    (void)id;                                                                      \
-    (void)params;                                                                  \
-    (void)_Level;                                                                  \
-    return WH_ERROR_NOTIMPL;                                                       \
-}                                                                                  \
-                                                                                   \
-int wh_Bench_Mod_MlKem##_Suffix##EncapsDma(whClientContext* client,               \
-                                           whBenchOpContext* ctx, int id,         \
-                                           void* params)                           \
-{                                                                                  \
-    (void)client;                                                                  \
-    (void)ctx;                                                                     \
-    (void)id;                                                                      \
-    (void)params;                                                                  \
-    (void)_Level;                                                                  \
-    return WH_ERROR_NOTIMPL;                                                       \
-}                                                                                  \
-                                                                                   \
-int wh_Bench_Mod_MlKem##_Suffix##DecapsDma(whClientContext* client,               \
-                                           whBenchOpContext* ctx, int id,         \
-                                           void* params)                           \
-{                                                                                  \
-    (void)client;                                                                  \
-    (void)ctx;                                                                     \
-    (void)id;                                                                      \
-    (void)params;                                                                  \
-    (void)_Level;                                                                  \
-    return WH_ERROR_NOTIMPL;                                                       \
-}
+#define WH_DEFINE_MLKEM_BENCH_DMA_FNS(_Suffix, _Level)                       \
+    WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(wh_Bench_Mod_MlKem##_Suffix##KeyGenDma) \
+    WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(wh_Bench_Mod_MlKem##_Suffix##EncapsDma) \
+    WH_DEFINE_MLKEM_BENCH_NOTIMPL_FN(wh_Bench_Mod_MlKem##_Suffix##DecapsDma)
 #endif /* WOLFHSM_CFG_DMA */
 
 #ifndef WOLFSSL_NO_ML_KEM_512

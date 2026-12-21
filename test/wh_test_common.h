@@ -101,6 +101,13 @@
 #define WH_TEST_DMA_MODE_CNT 1
 #endif
 
+/* First dispatch mode for large-data tests; LARGE_DATA_DMA_ONLY skips std */
+#ifdef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
+#define WH_TEST_DMA_MODE_FIRST 1
+#else
+#define WH_TEST_DMA_MODE_FIRST 0
+#endif
+
 /*
  * Helper macro for test error propagation
  * Mimics "assert" semantics by evaluating the "statement" argument, and if not

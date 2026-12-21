@@ -378,6 +378,14 @@ int whTest_CertPerClientIsolation(whServerContext* ctx)
     uint8_t          resp_packet[WOLFHSM_CFG_COMM_DATA_LEN] = {0};
     const whNvmId    client1Cert = WH_MAKE_KEYID(WH_KEYTYPE_CERT, 1, 5);
 
+    /* READTRUSTED returns the whole cert in one response */
+    if (ROOT_A_CERT_len > WOLFHSM_CFG_COMM_DATA_LEN -
+                              sizeof(whMessageCert_ReadTrustedResponse) ||
+        ROOT_B_CERT_len > WOLFHSM_CFG_COMM_DATA_LEN -
+                              sizeof(whMessageCert_ReadTrustedResponse)) {
+        return WH_TEST_SKIPPED;
+    }
+
     WH_TEST_RETURN_ON_FAIL(wh_Server_CertInit(server));
 
     /* Add cert to client 1 namespace */

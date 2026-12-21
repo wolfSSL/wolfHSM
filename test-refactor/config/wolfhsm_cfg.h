@@ -30,7 +30,13 @@
 #include "port/posix/posix_time.h"
 #define WOLFHSM_CFG_PORT_GETTIME posixGetTime
 
+#ifdef WOLFHSM_CFG_TEST_SMALL_COMM
+#define WOLFHSM_CFG_COMM_DATA_LEN 1280
+#define WOLFHSM_CFG_SERVER_KEYCACHE_BIG_COUNT 1
+#define WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
+#else
 #define WOLFHSM_CFG_COMM_DATA_LEN (1024 * 8)
+#endif
 
 /* Disable global keys if WOLFHSM_CFG_TEST_NO_GLOBAL_KEYS is set */
 #ifndef WOLFHSM_CFG_TEST_NO_GLOBAL_KEYS

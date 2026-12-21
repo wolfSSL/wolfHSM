@@ -701,10 +701,18 @@ static int _whTest_CryptoWcIdMlDsa(whClientContext* ctx, int devId)
     if (ret == 0) {
         ret = wc_MlDsaKey_SetParams(pub, WC_ML_DSA_44);
         if (ret == 0) {
+#if defined(WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY) && \
+    defined(WOLFHSM_CFG_DMA)
+            ret = wh_Client_MlDsaMakeCacheKeyDma(ctx, WC_ML_DSA_44, &keyId,
+                                                 WH_NVM_FLAGS_USAGE_SIGN |
+                                                     WH_NVM_FLAGS_USAGE_VERIFY,
+                                                 0, NULL, pub);
+#else
             ret = wh_Client_MlDsaMakeCacheKeyAndExportPublic(
                 ctx, 0, WC_ML_DSA_44, &keyId,
                 WH_NVM_FLAGS_USAGE_SIGN | WH_NVM_FLAGS_USAGE_VERIFY, 0, NULL,
                 pub);
+#endif
         }
         /* Keep the local check off the HSM */
         pub->devId = INVALID_DEVID;
@@ -826,8 +834,10 @@ int whTest_Crypto_WcId(whClientContext* ctx)
             _whTest_CryptoWcIdCmac(ctx, WH_CLIENT_DEVID(ctx)));
 #endif
 #ifdef WH_TEST_WCID_MLDSA
-        WH_TEST_RETURN_ON_FAIL(
-            _whTest_CryptoWcIdMlDsa(ctx, WH_CLIENT_DEVID(ctx)));
+        if (i >= WH_TEST_DMA_MODE_FIRST) {
+            WH_TEST_RETURN_ON_FAIL(
+                _whTest_CryptoWcIdMlDsa(ctx, WH_CLIENT_DEVID(ctx)));
+        }
 #endif
 #if defined(HAVE_ED25519) && defined(ED25519_MAX_ID_LEN)
         WH_TEST_RETURN_ON_FAIL(

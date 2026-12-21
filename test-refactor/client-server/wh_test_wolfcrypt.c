@@ -41,8 +41,12 @@
 
 int whTest_WolfCryptTest(whClientContext* ctx)
 {
-    (void)ctx;
-    return (int)wolfcrypt_test(NULL);
+    int ret;
+
+    (void)wh_Client_SetDmaMode(ctx, WH_TEST_DMA_MODE_FIRST);
+    ret = (int)wolfcrypt_test(NULL);
+    (void)wh_Client_SetDmaMode(ctx, 0);
+    return ret;
 }
 
 #endif /* !WOLFHSM_CFG_NO_CRYPTO && WOLFHSM_CFG_TEST_WOLFCRYPTTEST */

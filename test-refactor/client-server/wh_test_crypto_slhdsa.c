@@ -147,6 +147,7 @@ static int _whTest_SlhDsaWolfCryptImpl(whClientContext* ctx, int devId)
     return ret;
 }
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
 /* Pure, context and pre-hash signing over the comm buffer */
 static int _whTest_CryptoSlhDsaClient(whClientContext* ctx)
 {
@@ -313,6 +314,7 @@ done:
     wc_SlhDsaKey_Free(key);
     return ret;
 }
+#endif /* !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
 /* Sign with a server-only key; the caller supplies the randomizer */
 static int _whTest_CryptoSlhDsaCachedKey(whClientContext* ctx)
@@ -583,6 +585,7 @@ done:
     return ret;
 }
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
 #ifndef NO_SHA256
 /* A digest length that does not match the hash type is an error, not res=0 */
 static int _whTest_CryptoSlhDsaBadDigestLen(whClientContext* ctx)
@@ -685,6 +688,7 @@ done:
     wc_SlhDsaKey_Free(key);
     return ret;
 }
+#endif /* !WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY */
 
 #endif /* WH_TEST_SLHDSA_COMM_PARAM */
 
@@ -3011,13 +3015,13 @@ int whTest_Crypto_SlhDsa(whClientContext* ctx)
     int i;
 
     /* Verify the vector in each DMA mode the build offers */
-    for (i = 0; i < WH_TEST_DMA_MODE_CNT; i++) {
+    for (i = WH_TEST_DMA_MODE_FIRST; i < WH_TEST_DMA_MODE_CNT; i++) {
         (void)wh_Client_SetDmaMode(ctx, i);
         WH_TEST_RETURN_ON_FAIL(
             _whTest_CryptoSlhDsaVerifyKat(WH_CLIENT_DEVID(ctx)));
         WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaVerifyKatCached(ctx));
     }
-    (void)wh_Client_SetDmaMode(ctx, 0);
+    (void)wh_Client_SetDmaMode(ctx, WH_TEST_DMA_MODE_FIRST);
 #ifdef WOLFSSL_SLHDSA_VERIFY_ONLY
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaNoSign(ctx));
 #else
@@ -3029,21 +3033,25 @@ int whTest_Crypto_SlhDsa(whClientContext* ctx)
 
 #ifdef WH_TEST_SLHDSA_COMM_PARAM
     /* Run the wolfCrypt API driver in each DMA mode the build offers */
-    for (i = 0; i < WH_TEST_DMA_MODE_CNT; i++) {
+    for (i = WH_TEST_DMA_MODE_FIRST; i < WH_TEST_DMA_MODE_CNT; i++) {
         (void)wh_Client_SetDmaMode(ctx, i);
         WH_TEST_RETURN_ON_FAIL(
             _whTest_SlhDsaWolfCryptImpl(ctx, WH_CLIENT_DEVID(ctx)));
     }
-    (void)wh_Client_SetDmaMode(ctx, 0);
+    (void)wh_Client_SetDmaMode(ctx, WH_TEST_DMA_MODE_FIRST);
 
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaClient(ctx));
+#endif
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaCachedKey(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaMPrime(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaCheckPrivKey(ctx));
+#ifndef WOLFHSM_CFG_TEST_CLIENT_LARGE_DATA_DMA_ONLY
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaBufferTooSmall(ctx));
 #ifndef NO_SHA256
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaBadDigestLen(ctx));
 #endif /* !NO_SHA256 */
+#endif
 #ifdef WH_TEST_SLHDSA_OVERSIZE_PARAM
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoSlhDsaCommBufferLimit(ctx));
 #endif /* WH_TEST_SLHDSA_OVERSIZE_PARAM */
@@ -3065,6 +3073,7 @@ int whTest_Crypto_SlhDsa(whClientContext* ctx)
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaSeedKeyGenDeclined(ctx));
 #endif /* WOLFSSL_HAVE_MLDSA */
 
+    (void)wh_Client_SetDmaMode(ctx, 0);
     (void)ctx;
 #if !defined(WH_TEST_SLHDSA_COMM_PARAM) && \
     !defined(WH_TEST_SLHDSA_FAST_PARAM) && !defined(WH_TEST_SLHDSA_KAT_PARAM)

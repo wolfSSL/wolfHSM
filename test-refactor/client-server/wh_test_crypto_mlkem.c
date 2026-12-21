@@ -705,7 +705,8 @@ static int _whTest_CryptoMlKemLevels(whClientContext* ctx)
         return ret;
     }
 
-    for (m = 0; (ret == 0) && (m < WH_TEST_DMA_MODE_CNT); m++) {
+    for (m = WH_TEST_DMA_MODE_FIRST; (ret == 0) && (m < WH_TEST_DMA_MODE_CNT);
+         m++) {
         (void)wh_Client_SetDmaMode(ctx, m);
         for (l = 0;
              (ret == 0) && (l < WH_TEST_MLKEM_ARRAY_CNT(whTestMlKemLevels));
