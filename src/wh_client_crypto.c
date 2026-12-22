@@ -10806,12 +10806,23 @@ static int _MlDsaMakeKey(whClientContext* ctx, int size, int level,
                                 ret = WH_ERROR_ABORTED;
                             }
                             else {
-                                uint8_t* key_der = (uint8_t*)(res + 1);
-                                ret = wh_Crypto_MlDsaDeserializeKeyDer(
-                                    key_der, der_size, key);
-                    WH_DEBUG_VERBOSE_HEXDUMP(
-                                    "[client] ML-DSA KeyGen export:", key_der,
-                                    der_size);
+                                /* Decoding can result in new HSM requests (e.g.
+                                 * hashing) that overwrite the response buffer,
+                                 * use a local copy. */
+                                uint8_t key_der[MLDSA_MAX_BOTH_KEY_DER_SIZE];
+                                if (der_size > sizeof(key_der)) {
+                                    ret = WH_ERROR_ABORTED;
+                                }
+                                else {
+                                    memcpy(key_der, (const uint8_t*)(res + 1),
+                                           der_size);
+                                    ret = wh_Crypto_MlDsaDeserializeKeyDer(
+                                        key_der, der_size, key);
+                                    WH_DEBUG_VERBOSE_HEXDUMP(
+                                        "[client] ML-DSA KeyGen export:",
+                                        key_der, der_size);
+                                    wc_ForceZero(key_der, der_size);
+                                }
                             }
                         }
                     }
@@ -13427,16 +13438,21 @@ static int _MlKemMakeKey(whClientContext* ctx, int level,
              * (cached keygen). An empty body means the caller requested key
              * material the server did not return. */
             if (res->len > 0) {
-                uint8_t*     key_raw = (uint8_t*)(res + 1);
-                const size_t hdr_sz  =
+                /* Decoding can result in new HSM requests (e.g. hashing) that
+                 * overwrite the response buffer, use a local copy. */
+                uint8_t        key_raw[WC_ML_KEM_MAX_PRIVATE_KEY_SIZE];
+                const uint16_t key_len = (uint16_t)res->len;
+                const size_t   hdr_sz =
                     sizeof(whMessageCrypto_GenericResponseHeader) +
                     sizeof(*res);
-                if (res_len < hdr_sz || res->len > (res_len - hdr_sz)) {
+                if (res_len < hdr_sz || res->len > (res_len - hdr_sz) ||
+                    res->len > sizeof(key_raw)) {
                     ret = WH_ERROR_ABORTED;
                 }
                 else {
-                    ret = wh_Crypto_MlKemDeserializeKey(
-                        key_raw, (uint16_t)res->len, key);
+                    memcpy(key_raw, (const uint8_t*)(res + 1), key_len);
+                    ret = wh_Crypto_MlKemDeserializeKey(key_raw, key_len, key);
+                    wc_ForceZero(key_raw, key_len);
                 }
             }
             else {

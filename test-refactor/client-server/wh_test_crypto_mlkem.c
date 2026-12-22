@@ -32,7 +32,8 @@
  *   _whTest_CryptoMlKemExportPublic     - NONEXPORTABLE key allows only the
  *                                         public export
  *   _whTest_CryptoMlKemCacheKeyAndExportPublic - keygen public key matches
- *                                         a separate public export
+ *                                         a separate public export, with
+ *                                         and without the key's devId set
  */
 
 #include "wolfhsm/wh_settings.h"
@@ -617,7 +618,8 @@ static int _whTest_CryptoMlKemExportPublic(whClientContext*      ctx,
 
 static int _whTest_CryptoMlKemCacheKeyAndExportPublic(whClientContext*      ctx,
                                                       const whTestMlKemApi* api,
-                                                      int level, WC_RNG* rng)
+                                                      int level, int devId,
+                                                      WC_RNG* rng)
 {
     int      ret       = 0;
     int      refInited = 0;
@@ -629,7 +631,7 @@ static int _whTest_CryptoMlKemCacheKeyAndExportPublic(whClientContext*      ctx,
     word32   genRawSz = 0;
     word32   refRawSz = 0;
 
-    ret = wc_MlKemKey_Init(genPub, level, NULL, INVALID_DEVID);
+    ret = wc_MlKemKey_Init(genPub, level, NULL, devId);
     if (ret != 0) {
         WH_ERROR_PRINT("Failed to init ML-KEM key level=%d %d\n", level, ret);
         return ret;
@@ -652,13 +654,14 @@ static int _whTest_CryptoMlKemCacheKeyAndExportPublic(whClientContext*      ctx,
     }
     if (ret != 0) {
         WH_ERROR_PRINT("ML-KEM%s cache keygen and public export level=%d "
-                       "failed %d\n",
-                       api->name, level, ret);
+                       "devId=0x%x failed %d\n",
+                       api->name, level, (unsigned)devId, ret);
     }
     else if ((genRawSz != refRawSz) ||
              (memcmp(genRaw, refRaw, genRawSz) != 0)) {
-        WH_ERROR_PRINT("ML-KEM%s keygen public key mismatch level=%d\n",
-                       api->name, level);
+        WH_ERROR_PRINT("ML-KEM%s keygen public key mismatch level=%d "
+                       "devId=0x%x\n",
+                       api->name, level, (unsigned)devId);
         ret = WH_TEST_FAIL;
     }
 
@@ -685,8 +688,11 @@ static int _whTest_CryptoMlKemLevel(whClientContext*      ctx,
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlKemUsage(ctx, api, level));
     WH_TEST_RETURN_ON_FAIL(
         _whTest_CryptoMlKemExportPublic(ctx, api, level, rng));
-    WH_TEST_RETURN_ON_FAIL(
-        _whTest_CryptoMlKemCacheKeyAndExportPublic(ctx, api, level, rng));
+    WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlKemCacheKeyAndExportPublic(
+        ctx, api, level, INVALID_DEVID, rng));
+    /* Key decode runs SHA3 with the key's devId */
+    WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlKemCacheKeyAndExportPublic(
+        ctx, api, level, WH_CLIENT_DEVID(ctx), rng));
     WH_TEST_PRINT("ML-KEM%s level=%d SUCCESS\n", api->name, level);
     return 0;
 }
