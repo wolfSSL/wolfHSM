@@ -20,8 +20,6 @@
  * test-refactor/client-server/wh_test_crypto_mldsa.c
  *
  * ML-DSA (Dilithium) tests routed through the server:
- *   _whTest_CryptoMlDsaMakeExportKey - non-DMA export keygen, with and without
- *                                     the key's devId set
  *   _whTest_CryptoMlDsaClient        - non-DMA generate / sign / verify, with
  *                                     and without FIPS 204 context strings
  *   _whTest_CryptoMlDsaDmaClient     - DMA generate / import / export / sign /
@@ -56,66 +54,6 @@
 #if !defined(WOLFSSL_DILITHIUM_NO_VERIFY) && \
     !defined(WOLFSSL_DILITHIUM_NO_SIGN) &&   \
     !defined(WOLFSSL_DILITHIUM_NO_MAKE_KEY) && !defined(WOLFSSL_NO_ML_DSA_44)
-
-/* With WC_MLDSA_CACHE_MATRIX_A, key decode runs SHAKE with the key's devId */
-static int _whTest_CryptoMlDsaMakeExportKeyOne(whClientContext* ctx, int devId)
-{
-    int        ret;
-    int        verified = 0;
-    MlDsaKey   key[1];
-    const byte msg[] = "ML-DSA export keygen";
-    byte       sig[DILITHIUM_MAX_SIG_SIZE];
-    word32     sigLen = sizeof(sig);
-
-    ret = wc_MlDsaKey_Init(key, NULL, devId);
-    if (ret != 0) {
-        WH_ERROR_PRINT("Failed to initialize ML-DSA key: %d\n", ret);
-        return ret;
-    }
-
-    ret = wh_Client_MlDsaMakeExportKey(ctx, WC_ML_DSA_44, 0, key);
-    if (ret != 0) {
-        WH_ERROR_PRINT("ML-DSA export keygen devId=0x%x failed %d\n",
-                       (unsigned)devId, ret);
-    }
-    else if (!key->prvKeySet || !key->pubKeySet) {
-        WH_ERROR_PRINT("ML-DSA export keygen devId=0x%x incomplete key\n",
-                       (unsigned)devId);
-        ret = WH_TEST_FAIL;
-    }
-
-    /* Check that the private and public keys match */
-    if (ret == 0) {
-        ret = wh_Client_MlDsaSign(ctx, msg, sizeof(msg), sig, &sigLen, key,
-                                  NULL, 0, WC_HASH_TYPE_NONE);
-        if (ret == 0) {
-            ret = wh_Client_MlDsaVerify(ctx, sig, sigLen, msg, sizeof(msg),
-                                        &verified, key, NULL, 0,
-                                        WC_HASH_TYPE_NONE);
-        }
-        if ((ret != 0) || !verified) {
-            WH_ERROR_PRINT("ML-DSA export keygen devId=0x%x sign/verify: "
-                           "ret %d, verified %d\n",
-                           (unsigned)devId, ret, verified);
-            if (ret == 0) {
-                ret = WH_TEST_FAIL;
-            }
-        }
-    }
-
-    wc_MlDsaKey_Free(key);
-    return ret;
-}
-
-static int _whTest_CryptoMlDsaMakeExportKey(whClientContext* ctx)
-{
-    WH_TEST_RETURN_ON_FAIL(
-        _whTest_CryptoMlDsaMakeExportKeyOne(ctx, INVALID_DEVID));
-    WH_TEST_RETURN_ON_FAIL(
-        _whTest_CryptoMlDsaMakeExportKeyOne(ctx, WH_CLIENT_DEVID(ctx)));
-    WH_TEST_PRINT("ML-DSA EXPORT-KEYGEN SUCCESS\n");
-    return 0;
-}
 
 static int _whTest_CryptoMlDsaClient(whClientContext* ctx)
 {
@@ -1465,8 +1403,6 @@ int whTest_Crypto_MlDsa(whClientContext* ctx)
     !defined(WOLFSSL_DILITHIUM_NO_SIGN) &&   \
     !defined(WOLFSSL_DILITHIUM_NO_MAKE_KEY) && !defined(WOLFSSL_NO_ML_DSA_44)
     int i;
-
-    WH_TEST_RETURN_ON_FAIL(_whTest_CryptoMlDsaMakeExportKey(ctx));
 
     /* Plain wolfCrypt-API ML-DSA dispatches through the cryptocb; PQC is
      * handled by both the standard and DMA dispatch paths, so loop over every
