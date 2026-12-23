@@ -55,6 +55,11 @@ ifeq ($(SHAKE256_ONLY),1)
     DEF += -DWOLFHSM_CFG_TEST_NO_SHAKE128
 endif
 
+# Cache the ML-DSA matrix A in the key, so that decoding a key also hashes
+ifeq ($(MLDSA_CACHE_MATRIX_A),1)
+    DEF += -DWC_MLDSA_CACHE_MATRIX_A
+endif
+
 # Server without Keccak-256, to test the client's software fallback
 ifeq ($(NO_KECCAK256),1)
     DEF += -DWOLFHSM_CFG_TEST_NO_KECCAK256

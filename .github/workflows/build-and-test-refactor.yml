@@ -107,6 +107,12 @@ jobs:
       if: matrix.group == 'pq-dma'
       run: cd test-refactor/posix && make clean && make -j DMA=1 ASAN=1 MLDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
 
+    # Build and test with the ML-DSA matrix A cached (key decode then hashes)
+    # LMS/XMSS/SLH-DSA verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
+    - name: Build and test refactor DMA ASAN MLDSA_CACHE_MATRIX_A
+      if: matrix.group == 'pq-dma'
+      run: cd test-refactor/posix && make clean && make -j DMA=1 ASAN=1 MLDSA_CACHE_MATRIX_A=1 LMS_VERIFY_ONLY=1 XMSS_VERIFY_ONLY=1 SLHDSA_VERIFY_ONLY=1 WOLFSSL_DIR=../../wolfssl && make run
+
     # Build and test without WOLFSSL_KEY_GEN (no RSA keygen or RSA DER export)
     # LMS/XMSS verify-only; full PQ runs in DMA ASAN and THREADSAFE everything
     - name: Build and test refactor DMA ASAN NOKEYGEN

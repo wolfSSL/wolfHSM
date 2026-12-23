@@ -10699,6 +10699,24 @@ int wh_Client_MlDsaExportPublicKey(whClientContext* ctx, whKeyId keyId,
     return ret;
 }
 
+/* Keep the temporary buffer off the cache-only path's stack. Decoding
+ * can issue HSM requests that overwrite the shared response buffer. */
+static WC_NO_INLINE int _MlDsaDecodeKeyGen(const uint8_t* data, uint16_t len,
+                                            wc_MlDsaKey* key)
+{
+    uint8_t copy[MLDSA_MAX_BOTH_KEY_DER_SIZE];
+    int     ret;
+
+    if (len > sizeof(copy)) {
+        return WH_ERROR_ABORTED;
+    }
+    memcpy(copy, data, len);
+    ret = wh_Crypto_MlDsaDeserializeKeyDer(copy, len, key);
+    WH_DEBUG_VERBOSE_HEXDUMP("[client] ML-DSA KeyGen export:", copy, len);
+    wc_ForceZero(copy, len);
+    return ret;
+}
+
 static int _MlDsaMakeKey(whClientContext* ctx, int size, int level,
                          whKeyId* inout_key_id, whNvmFlags flags,
                          uint16_t label_len, const uint8_t* label, wc_MlDsaKey* key)
@@ -10806,12 +10824,8 @@ static int _MlDsaMakeKey(whClientContext* ctx, int size, int level,
                                 ret = WH_ERROR_ABORTED;
                             }
                             else {
-                                uint8_t* key_der = (uint8_t*)(res + 1);
-                                ret = wh_Crypto_MlDsaDeserializeKeyDer(
-                                    key_der, der_size, key);
-                    WH_DEBUG_VERBOSE_HEXDUMP(
-                                    "[client] ML-DSA KeyGen export:", key_der,
-                                    der_size);
+                                ret = _MlDsaDecodeKeyGen(
+                                    (const uint8_t*)(res + 1), der_size, key);
                             }
                         }
                     }
@@ -13343,6 +13357,23 @@ int wh_Client_MlKemExportPublicKey(whClientContext* ctx, whKeyId keyId,
     return ret;
 }
 
+/* Keep the temporary buffer off the cache-only path's stack. Decoding
+ * can issue HSM requests that overwrite the shared response buffer. */
+static WC_NO_INLINE int _MlKemDecodeKeyGen(const uint8_t* data, uint16_t len,
+                                            MlKemKey* key)
+{
+    uint8_t copy[WC_ML_KEM_MAX_PRIVATE_KEY_SIZE];
+    int     ret;
+
+    if (len > sizeof(copy)) {
+        return WH_ERROR_ABORTED;
+    }
+    memcpy(copy, data, len);
+    ret = wh_Crypto_MlKemDeserializeKey(copy, len, key);
+    wc_ForceZero(copy, len);
+    return ret;
+}
+
 static int _MlKemMakeKey(whClientContext* ctx, int level,
                          whKeyId* inout_key_id, whNvmFlags flags,
                          uint16_t label_len, const uint8_t* label, MlKemKey* key)
@@ -13427,16 +13458,15 @@ static int _MlKemMakeKey(whClientContext* ctx, int level,
              * (cached keygen). An empty body means the caller requested key
              * material the server did not return. */
             if (res->len > 0) {
-                uint8_t*     key_raw = (uint8_t*)(res + 1);
-                const size_t hdr_sz  =
+                const size_t hdr_sz =
                     sizeof(whMessageCrypto_GenericResponseHeader) +
                     sizeof(*res);
                 if (res_len < hdr_sz || res->len > (res_len - hdr_sz)) {
                     ret = WH_ERROR_ABORTED;
                 }
                 else {
-                    ret = wh_Crypto_MlKemDeserializeKey(
-                        key_raw, (uint16_t)res->len, key);
+                    ret = _MlKemDecodeKeyGen((const uint8_t*)(res + 1),
+                                             (uint16_t)res->len, key);
                 }
             }
             else {
