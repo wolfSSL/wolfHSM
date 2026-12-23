@@ -646,6 +646,13 @@
 #error "WOLFSSL_VALIDATE_ECC_IMPORT is not supported in wolfHSM client builds"
 #endif
 
+/* ML-DSA imports with ASSIGN_KEY retain pointers to the input bytes.
+ * Client response buffers and temporary copies can be reused or cleared
+ * before the imported key is freed. */
+#if defined(WOLFHSM_CFG_ENABLE_CLIENT) && defined(WOLFSSL_MLDSA_ASSIGN_KEY)
+#error "WOLFSSL_MLDSA_ASSIGN_KEY is not supported in wolfHSM client builds"
+#endif
+
 /* Only the server passes port keys to wolfCrypt */
 #if defined(WOLFHSM_CFG_PORTKEY) && defined(WOLFHSM_CFG_ENABLE_SERVER)
 #if !defined(WOLF_PRIVATE_KEY_ID)
