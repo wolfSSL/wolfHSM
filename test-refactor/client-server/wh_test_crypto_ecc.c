@@ -29,6 +29,7 @@
  *   _whTest_CryptoEccCheckPubKey  - WC_PK_TYPE_EC_CHECK_PUB_KEY validation,
  *                                  including mismatched/off-curve rejection
  *   _whTest_CryptoEccCrossVerify  - HSM<->SW signature interop, P-256/384/521
+ *   _whTest_CryptoEccDeterministic - RFC 6979 flag and hash type forwarding
  *   _whTest_CryptoEccAsync        - async sign/verify, ECDH, server keygen
  */
 
@@ -49,6 +50,9 @@
 #include "wolfhsm/wh_common.h"
 #include "wolfhsm/wh_client.h"
 #include "wolfhsm/wh_client_crypto.h"
+#include "wolfhsm/wh_comm.h"
+#include "wolfhsm/wh_message.h"
+#include "wolfhsm/wh_message_crypto.h"
 #include "wolfhsm/wh_crypto.h"
 
 #include "wh_test_common.h"
@@ -2674,6 +2678,299 @@ static int _whTest_CryptoEccExportPublicKeyDma(whClientContext* ctx)
 }
 #endif /* WOLFHSM_CFG_DMA */
 
+#if !defined(WOLF_CRYPTO_CB_ONLY_ECC) && !defined(NO_ECC256) && \
+    !defined(NO_SHA256)
+#define WH_TEST_ECC_DETERMINISTIC
+#if defined(WOLFSSL_ECDSA_DETERMINISTIC_K) || \
+    defined(WOLFSSL_ECDSA_DETERMINISTIC_K_VARIANT)
+#define WH_TEST_ECC_DETERMINISTIC_K
+#endif
+
+/* RFC 6979 A.2.5, P-256 with SHA-256, message "sample". The digest is below the
+ * curve order, so the variant gives the same signature. */
+static const uint8_t whTest_EccDetPriv[] = {
+    0xc9, 0xaf, 0xa9, 0xd8, 0x45, 0xba, 0x75, 0x16, 0x6b, 0x5c, 0x21,
+    0x57, 0x67, 0xb1, 0xd6, 0x93, 0x4e, 0x50, 0xc3, 0xdb, 0x36, 0xe8,
+    0x9b, 0x12, 0x7b, 0x8a, 0x62, 0x2b, 0x12, 0x0f, 0x67, 0x21};
+static const uint8_t whTest_EccDetPubX[] = {
+    0x60, 0xfe, 0xd4, 0xba, 0x25, 0x5a, 0x9d, 0x31, 0xc9, 0x61, 0xeb,
+    0x74, 0xc6, 0x35, 0x6d, 0x68, 0xc0, 0x49, 0xb8, 0x92, 0x3b, 0x61,
+    0xfa, 0x6c, 0xe6, 0x69, 0x62, 0x2e, 0x60, 0xf2, 0x9f, 0xb6};
+static const uint8_t whTest_EccDetPubY[] = {
+    0x79, 0x03, 0xfe, 0x10, 0x08, 0xb8, 0xbc, 0x99, 0xa4, 0x1a, 0xe9,
+    0xe9, 0x56, 0x28, 0xbc, 0x64, 0xf2, 0xf1, 0xb2, 0x0c, 0x2d, 0x7e,
+    0x9f, 0x51, 0x77, 0xa3, 0xc2, 0x94, 0xd4, 0x46, 0x22, 0x99};
+static const uint8_t whTest_EccDetHash[] = {
+    0xaf, 0x2b, 0xdb, 0xe1, 0xaa, 0x9b, 0x6e, 0xc1, 0xe2, 0xad, 0xe1,
+    0xd6, 0x94, 0xf4, 0x1f, 0xc7, 0x1a, 0x83, 0x1d, 0x02, 0x68, 0xe9,
+    0x89, 0x15, 0x62, 0x11, 0x3d, 0x8a, 0x62, 0xad, 0xd1, 0xbf};
+static const uint8_t whTest_EccDetR[] = {
+    0xef, 0xd4, 0x8b, 0x2a, 0xac, 0xb6, 0xa8, 0xfd, 0x11, 0x40, 0xdd,
+    0x9c, 0xd4, 0x5e, 0x81, 0xd6, 0x9d, 0x2c, 0x87, 0x7b, 0x56, 0xaa,
+    0xf9, 0x91, 0xc3, 0x4d, 0x0e, 0xa8, 0x4e, 0xaf, 0x37, 0x16};
+static const uint8_t whTest_EccDetS[] = {
+    0xf7, 0xcb, 0x1c, 0x94, 0x2d, 0x65, 0x7c, 0x41, 0xd4, 0x36, 0xc7,
+    0xa1, 0xb6, 0xe2, 0x9f, 0x65, 0xf3, 0xe9, 0x00, 0xdb, 0xb9, 0xaf,
+    0xf4, 0x06, 0x4d, 0xc4, 0xab, 0x2f, 0x84, 0x3a, 0xcd, 0xa8};
+
+#ifdef WH_TEST_ECC_DETERMINISTIC_K
+/* Sign the RFC 6979 digest through wolfCrypt and compare to the known answer */
+static int _whTest_EccDeterministicKat(ecc_key* key, WC_RNG* rng,
+                                       enum wc_HashType hashType,
+                                       const uint8_t* expSig, word32 expSigLen,
+                                       const char* name)
+{
+    uint8_t sig[ECC_MAX_SIG_SIZE] = {0};
+    word32  sigLen                = sizeof(sig);
+    int     ret;
+
+    ret = wc_ecc_set_deterministic_ex(key, 1, hashType);
+    if (ret == 0) {
+        ret = wc_ecc_sign_hash(whTest_EccDetHash, sizeof(whTest_EccDetHash),
+                               sig, &sigLen, rng, key);
+    }
+    if (ret != 0) {
+        WH_ERROR_PRINT("Deterministic sign (%s) failed %d\n", name, ret);
+    }
+    else if ((sigLen != expSigLen) || (memcmp(sig, expSig, sigLen) != 0)) {
+        WH_ERROR_PRINT("Deterministic sign (%s) is not the RFC 6979 answer\n",
+                       name);
+        ret = -1;
+    }
+    return ret;
+}
+#endif /* WH_TEST_ECC_DETERMINISTIC_K */
+
+/* Send a deterministic sign request with the EVICT option, as the blocking
+ * client does for a temporary key. Returns the server's result. */
+static int _whTest_EccDeterministicEvict(whClientContext* ctx, whKeyId keyId,
+                                         int hashType)
+{
+    whMessageCrypto_GenericRequestHeader* hdr;
+    whMessageCrypto_EccSignRequest*       req;
+    uint8_t                               sig[ECC_MAX_SIG_SIZE] = {0};
+    uint16_t                              sigLen                = sizeof(sig);
+    uint8_t*                              data;
+    int                                   ret;
+
+    data = (uint8_t*)wh_CommClient_GetDataPtr(ctx->comm);
+    if (data == NULL) {
+        return WH_ERROR_BADARGS;
+    }
+    hdr = (whMessageCrypto_GenericRequestHeader*)data;
+    req = (whMessageCrypto_EccSignRequest*)(hdr + 1);
+
+    memset(data, 0, sizeof(*hdr) + sizeof(*req));
+    hdr->algoType    = WC_PK_TYPE_ECDSA_SIGN;
+    hdr->algoSubType = WH_MESSAGE_CRYPTO_ALGO_SUBTYPE_NONE;
+    hdr->affinity    = ctx->cryptoAffinity;
+    req->options     = WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_EVICT |
+                   WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_DETERMINISTIC;
+    req->keyId    = keyId;
+    req->sz       = sizeof(whTest_EccDetHash);
+    req->hashType = (uint32_t)hashType;
+    memcpy(req + 1, whTest_EccDetHash, sizeof(whTest_EccDetHash));
+
+    ret = wh_Client_SendRequest(
+        ctx, WH_MESSAGE_GROUP_CRYPTO, WC_ALGO_TYPE_PK,
+        (uint16_t)(sizeof(*hdr) + sizeof(*req) + sizeof(whTest_EccDetHash)),
+        data);
+    if (ret == WH_ERROR_OK) {
+        do {
+            ret = wh_Client_EccSignResponse(ctx, sig, &sigLen);
+        } while (ret == WH_ERROR_NOTREADY);
+    }
+    return ret;
+}
+
+/* Async sign of the RFC 6979 digest with a cached key */
+static int _whTest_EccDeterministicAsync(whClientContext* ctx, whKeyId keyId,
+                                         int deterministic, int hashType,
+                                         uint8_t* sig, uint16_t* sigLen)
+{
+    int ret;
+
+    ret = wh_Client_EccSignRequest_ex(ctx, keyId, whTest_EccDetHash,
+                                      sizeof(whTest_EccDetHash), deterministic,
+                                      hashType);
+    if (ret == WH_ERROR_OK) {
+        do {
+            ret = wh_Client_EccSignResponse(ctx, sig, sigLen);
+        } while (ret == WH_ERROR_NOTREADY);
+    }
+    return ret;
+}
+
+/* A deterministic sign request must give the RFC 6979 signature, or an error
+ * when the server cannot produce it. */
+static int _whTest_CryptoEccDeterministic(whClientContext* ctx)
+{
+    ecc_key  key[1] = {0};
+    WC_RNG   rng[1];
+    uint8_t  expSig[ECC_MAX_SIG_SIZE] = {0};
+    word32   expSigLen                = sizeof(expSig);
+    int      ret;
+    int      rc;
+    int      i;
+    int      res                      = 0;
+    whKeyId  keyId                    = WH_KEYID_ERASED;
+    uint8_t  label[]                  = "TestEccDet";
+    uint8_t  sig[2][ECC_MAX_SIG_SIZE] = {{0}};
+    uint16_t sigLen[2]                = {0};
+    uint8_t  der[ECC_BUFSIZE]         = {0};
+    uint16_t derLen                   = sizeof(der);
+#ifdef WH_TEST_ECC_DETERMINISTIC_K
+    ecc_key cachedKey[1] = {0};
+#endif
+
+    WH_TEST_PRINT("  Testing deterministic ECDSA...\n");
+
+    ret = wc_InitRng_ex(rng, NULL, WH_CLIENT_DEVID(ctx));
+    if (ret != 0) {
+        return ret;
+    }
+    ret = wc_ecc_init_ex(key, NULL, WH_CLIENT_DEVID(ctx));
+    if (ret != 0) {
+        (void)wc_FreeRng(rng);
+        return ret;
+    }
+
+    ret = wc_ecc_import_unsigned(key, whTest_EccDetPubX, whTest_EccDetPubY,
+                                 whTest_EccDetPriv, ECC_SECP256R1);
+    if (ret == 0) {
+        ret = wc_ecc_rs_raw_to_sig(whTest_EccDetR, sizeof(whTest_EccDetR),
+                                   whTest_EccDetS, sizeof(whTest_EccDetS),
+                                   expSig, &expSigLen);
+    }
+
+#ifdef WH_TEST_ECC_DETERMINISTIC_K
+    if (ret == 0) {
+        ret = _whTest_EccDeterministicKat(key, rng, WC_HASH_TYPE_SHA256, expSig,
+                                          expSigLen, "client key");
+    }
+    if (ret == 0) {
+        ret = _whTest_EccDeterministicKat(key, rng, WC_HASH_TYPE_NONE, expSig,
+                                          expSigLen, "inferred hash type");
+    }
+#endif /* WH_TEST_ECC_DETERMINISTIC_K */
+
+    /* The remaining cases use a server-cached key */
+    if (ret == 0) {
+        ret = wh_Client_EccImportKey(ctx, key, &keyId, WH_NVM_FLAGS_USAGE_SIGN,
+                                     sizeof(label), label);
+    }
+
+#ifdef WH_TEST_ECC_DETERMINISTIC_K
+    if (ret == 0) {
+        ret = wc_ecc_init_ex(cachedKey, NULL, WH_CLIENT_DEVID(ctx));
+        if (ret == 0) {
+            ret = wc_ecc_set_curve(cachedKey, 32, ECC_SECP256R1);
+            if (ret == 0) {
+                ret = wh_Client_EccSetKeyId(cachedKey, keyId);
+            }
+            if (ret == 0) {
+                ret = _whTest_EccDeterministicKat(cachedKey, rng,
+                                                  WC_HASH_TYPE_SHA256, expSig,
+                                                  expSigLen, "cached key");
+            }
+            wc_ecc_free(cachedKey);
+        }
+    }
+    if (ret == 0) {
+        sigLen[0] = sizeof(sig[0]);
+        ret = _whTest_EccDeterministicAsync(ctx, keyId, 1, WC_HASH_TYPE_SHA256,
+                                            sig[0], &sigLen[0]);
+        if (ret != 0) {
+            WH_ERROR_PRINT("Async deterministic sign failed %d\n", ret);
+        }
+        else if ((sigLen[0] != expSigLen) ||
+                 (memcmp(sig[0], expSig, expSigLen) != 0)) {
+            WH_ERROR_PRINT("Async sign is not the RFC 6979 answer\n");
+            ret = -1;
+        }
+    }
+
+    /* A hash type that does not match the digest length must be rejected. If
+     * a client did not send it, the server would infer SHA-256 and sign. */
+    if (ret == 0) {
+        ret = wc_ecc_set_deterministic_ex(key, 1, WC_HASH_TYPE_SHA512);
+    }
+    if (ret == 0) {
+        word32 len = sizeof(sig[0]);
+        rc = wc_ecc_sign_hash(whTest_EccDetHash, sizeof(whTest_EccDetHash),
+                              sig[0], &len, rng, key);
+        if (rc >= 0) {
+            WH_ERROR_PRINT("Mismatched hash type returned %d\n", rc);
+            ret = -1;
+        }
+    }
+    if (ret == 0) {
+        sigLen[0] = sizeof(sig[0]);
+        rc = _whTest_EccDeterministicAsync(ctx, keyId, 1, WC_HASH_TYPE_SHA512,
+                                           sig[0], &sigLen[0]);
+        if (rc >= 0) {
+            WH_ERROR_PRINT("Async mismatched hash type returned %d\n", rc);
+            ret = -1;
+        }
+    }
+#endif /* WH_TEST_ECC_DETERMINISTIC_K */
+
+    /* Without the flag the nonce is random, and hashType is ignored */
+    for (i = 0; (ret == 0) && (i < 2); i++) {
+        sigLen[i] = sizeof(sig[i]);
+        ret = _whTest_EccDeterministicAsync(ctx, keyId, 0, WC_HASH_TYPE_SHA512,
+                                            sig[i], &sigLen[i]);
+        if (ret == 0) {
+            ret = wc_ecc_verify_hash(sig[i], sigLen[i], whTest_EccDetHash,
+                                     sizeof(whTest_EccDetHash), &res, key);
+        }
+        if ((ret == 0) && (res != 1)) {
+            WH_ERROR_PRINT("Random-k signature does not verify\n");
+            ret = -1;
+        }
+    }
+    if ((ret == 0) && (sigLen[0] == sigLen[1]) &&
+        (memcmp(sig[0], sig[1], sigLen[0]) == 0)) {
+        WH_ERROR_PRINT("Sign without the flag was deterministic\n");
+        ret = -1;
+    }
+
+    /* A rejected request must still evict the key. A 32-byte digest does not
+     * match SHA-512, and a server without the feature rejects any type. */
+    if (ret == 0) {
+        rc = _whTest_EccDeterministicEvict(ctx, keyId, WC_HASH_TYPE_SHA512);
+#ifdef WH_TEST_ECC_DETERMINISTIC_K
+        if (rc >= 0) {
+#else
+        if (rc != WH_ERROR_NOTIMPL) {
+#endif
+            WH_ERROR_PRINT("Rejected deterministic sign returned %d\n", rc);
+            ret = -1;
+        }
+    }
+    if (ret == 0) {
+        rc = wh_Client_KeyExport(ctx, keyId, NULL, 0, der, &derLen);
+        if (rc != WH_ERROR_NOTFOUND) {
+            WH_ERROR_PRINT("Key still cached after rejected sign: %d\n", rc);
+            ret = -1;
+        }
+        else {
+            keyId = WH_KEYID_ERASED;
+        }
+    }
+
+    if (ret == 0) {
+        WH_TEST_PRINT("    deterministic ECDSA: PASS\n");
+    }
+    if (!WH_KEYID_ISERASED(keyId)) {
+        (void)wh_Client_KeyEvict(ctx, keyId);
+    }
+    wc_ecc_free(key);
+    (void)wc_FreeRng(rng);
+    return ret;
+}
+#endif /* !WOLF_CRYPTO_CB_ONLY_ECC && !NO_ECC256 && !NO_SHA256 */
+
 int whTest_Crypto_Ecc(whClientContext* ctx)
 {
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEcc(ctx));
@@ -2691,6 +2988,9 @@ int whTest_Crypto_Ecc(whClientContext* ctx)
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccCrossVerify(ctx));
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccAsync(ctx));
 #endif /* !WOLF_CRYPTO_CB_ONLY_ECC */
+#ifdef WH_TEST_ECC_DETERMINISTIC
+    WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccDeterministic(ctx));
+#endif
 #ifdef WOLFHSM_CFG_DMA
     WH_TEST_RETURN_ON_FAIL(_whTest_CryptoEccExportPublicKeyDma(ctx));
 #endif

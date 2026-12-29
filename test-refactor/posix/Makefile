@@ -60,6 +60,11 @@ ifeq ($(NO_KECCAK256),1)
     DEF += -DWOLFHSM_CFG_TEST_NO_KECCAK256
 endif
 
+# Build without deterministic ECDSA, to test that the server rejects it
+ifeq ($(NO_DET_ECDSA),1)
+    DEF += -DWOLFHSM_CFG_TEST_NO_DET_ECDSA
+endif
+
 # C standard
 CSTD        ?= -std=c90
 

@@ -628,6 +628,12 @@ int wh_Client_EccSharedSecret(whClientContext* ctx, ecc_key* priv_key,
  * material to the server for the duration of the operation and evict it
  * afterwards.
  *
+ * Deterministic signing (RFC 6979) set on the key with
+ * wc_ecc_set_deterministic() or wc_ecc_set_deterministic_ex() is forwarded to
+ * the server. A server built without it returns WH_ERROR_NOTIMPL. If the
+ * server signs through its own crypto callback, that callback must honor the
+ * setting on the key.
+ *
  * @param[in] ctx Pointer to the client context.
  * @param[in] key Pointer to a wolfCrypt ECC key structure that either holds
  *                the private key material or references a server-cached
@@ -786,6 +792,30 @@ int wh_Client_EccCheckPubKey(whClientContext* ctx, ecc_key* key,
  */
 int wh_Client_EccSignRequest(whClientContext* ctx, whKeyId keyId,
                              const uint8_t* hash, uint16_t hash_len);
+
+/**
+ * @brief Async request half of an ECC sign operation, with a choice of
+ *        deterministic (RFC 6979) signing.
+ *
+ * Same as wh_Client_EccSignRequest, including its one-outstanding-request
+ * contract, plus the deterministic and hashType parameters. If the server was
+ * built without deterministic ECDSA, wh_Client_EccSignResponse returns
+ * WH_ERROR_NOTIMPL.
+ *
+ * @param[in] ctx      Client context.
+ * @param[in] keyId    Key ID of a cached ECC private key. Must not be erased.
+ * @param[in] hash     Hash data to sign (may be NULL only if hash_len == 0).
+ * @param[in] hash_len Length of hash in bytes.
+ * @param[in] deterministic Non-zero to request a deterministic signature.
+ * @param[in] hashType Hash algorithm that produced hash (enum wc_HashType), or
+ *                     WC_HASH_TYPE_NONE to infer SHA-256, SHA-384 or SHA-512
+ *                     from hash_len. Ignored when deterministic is 0.
+ * @return WH_ERROR_OK on success, WH_ERROR_BADARGS for invalid args or erased
+ *         keyId, or a negative error from the transport.
+ */
+int wh_Client_EccSignRequest_ex(whClientContext* ctx, whKeyId keyId,
+                                const uint8_t* hash, uint16_t hash_len,
+                                int deterministic, int hashType);
 
 /**
  * @brief Async response half of an ECC sign operation.

@@ -2567,6 +2567,14 @@ int wh_Client_EccSharedSecretCacheKey(whClientContext* ctx, ecc_key* priv_key,
 int wh_Client_EccSignRequest(whClientContext* ctx, whKeyId keyId,
                              const uint8_t* hash, uint16_t hash_len)
 {
+    return wh_Client_EccSignRequest_ex(ctx, keyId, hash, hash_len, 0,
+                                       WC_HASH_TYPE_NONE);
+}
+
+int wh_Client_EccSignRequest_ex(whClientContext* ctx, whKeyId keyId,
+                                const uint8_t* hash, uint16_t hash_len,
+                                int deterministic, int hashType)
+{
     whMessageCrypto_EccSignRequest* req     = NULL;
     uint8_t*                        dataPtr = NULL;
     size_t                          req_len;
@@ -2596,6 +2604,10 @@ int wh_Client_EccSignRequest(whClientContext* ctx, whKeyId keyId,
     req->options = 0;
     req->keyId   = keyId;
     req->sz      = hash_len;
+    if (deterministic != 0) {
+        req->options |= WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_DETERMINISTIC;
+        req->hashType = (uint32_t)hashType;
+    }
     if ((hash != NULL) && (hash_len > 0)) {
         memcpy((uint8_t*)(req + 1), hash, hash_len);
     }
@@ -2719,6 +2731,13 @@ int wh_Client_EccSign(whClientContext* ctx, ecc_key* key, const uint8_t* hash,
             }
 
             memset(req, 0, sizeof(*req));
+#if defined(WOLFSSL_ECDSA_DETERMINISTIC_K) || \
+    defined(WOLFSSL_ECDSA_DETERMINISTIC_K_VARIANT)
+            if (key->deterministic) {
+                options |= WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_DETERMINISTIC;
+                req->hashType = (uint32_t)key->hashType;
+            }
+#endif
             req->options = options;
             req->keyId   = key_id;
             req->sz      = hash_len;

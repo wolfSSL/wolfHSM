@@ -116,6 +116,9 @@
 #define HAVE_ECC
 #define TFM_ECC256
 #define ECC_SHAMIR
+#ifndef WOLFHSM_CFG_TEST_NO_DET_ECDSA
+#define WOLFSSL_ECDSA_DETERMINISTIC_K
+#endif
 
 /** Curve25519 Options */
 #define HAVE_CURVE25519
