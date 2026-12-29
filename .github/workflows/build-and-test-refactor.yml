@@ -222,6 +222,11 @@ jobs:
       if: matrix.group == 'base'
       run: cd test-refactor/posix && make clean && make -j NO_KECCAK256=1 DMA=1 WOLFSSL_DIR=../../wolfssl && make run
 
+    # Build and test without deterministic ECDSA, where the server rejects it
+    - name: Build and test refactor no deterministic ECDSA
+      if: matrix.group == 'base'
+      run: cd test-refactor/posix && make clean && make -j NO_DET_ECDSA=1 WOLFSSL_DIR=../../wolfssl && make run
+
     # Build and test in multithreaded mode with everything enabled
     - name: Build and test refactor with THREADSAFE and everything
       if: matrix.group == 'threadsafe'

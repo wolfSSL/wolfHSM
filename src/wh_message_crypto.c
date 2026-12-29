@@ -419,6 +419,7 @@ int wh_MessageCrypto_TranslateEccSignRequest(
     WH_T32(magic, dest, src, options);
     WH_T32(magic, dest, src, keyId);
     WH_T32(magic, dest, src, sz);
+    WH_T32(magic, dest, src, hashType);
     return 0;
 }
 

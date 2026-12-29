@@ -538,8 +538,10 @@ int wh_MessageCrypto_TranslateEcdhResponse(
 typedef struct {
     uint32_t options;
 #define WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_EVICT (1 << 0)
+#define WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_DETERMINISTIC (1 << 1)
     uint32_t keyId;
     uint32_t sz;
+    uint32_t hashType; /* enum wc_HashType, used only with DETERMINISTIC */
     /* Data follows:
      * uint8_t in[sz];
      */

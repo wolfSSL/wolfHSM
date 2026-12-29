@@ -1787,6 +1787,8 @@ static int _HandleEccSign(whServerContext* ctx, uint16_t magic, int devId,
     word32   in_len  = req.sz;
     uint32_t options = req.options;
     int      evict   = !!(options & WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_EVICT);
+    int      deterministic =
+        !!(options & WH_MESSAGE_CRYPTO_ECCSIGN_OPTIONS_DETERMINISTIC);
 
     /* Response message */
     byte* res_out =
@@ -1802,6 +1804,15 @@ static int _HandleEccSign(whServerContext* ctx, uint16_t magic, int devId,
          * same locked snapshot that is exported */
         ret = _EccKeyCacheExportEnforce(ctx, key_id, WH_NVM_FLAGS_USAGE_SIGN,
                                         key);
+        if ((ret == WH_ERROR_OK) && (deterministic != 0)) {
+#if defined(WOLFSSL_ECDSA_DETERMINISTIC_K) || \
+    defined(WOLFSSL_ECDSA_DETERMINISTIC_K_VARIANT)
+            ret = wc_ecc_set_deterministic_ex(key, 1,
+                                              (enum wc_HashType)req.hashType);
+#else
+            ret = WH_ERROR_NOTIMPL;
+#endif
+        }
         if (ret == WH_ERROR_OK) {
             WH_DEBUG_SERVER_VERBOSE("EccSign: key_id=%x, in_len=%u, res_len=%u, ret=%d\n",
                 key_id, (unsigned)in_len, (unsigned)res_len, ret);
